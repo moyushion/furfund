@@ -1712,7 +1712,8 @@ trust_model = {"feature_names": FEATURE_NAMES,
                "trees": [walk(t["tree_structure"]) for t in dump["tree_info"]]}
 json.dump(trust_model, open(OUT/"trust_model.json","w"))
 
-gain = m_ab.feature_importance("gain")
+# LightGBM's gain importances live on the booster, not on the estimator
+gain = m_ab.booster_.feature_importance("gain")
 imp_ab = sorted([{"feature": f, "gain": round(float(g), 3)} for f, g in zip(FEATURE_NAMES, gain)],
                  key=lambda d: -d["gain"])
 json.dump({"feature_names": FEATURE_NAMES, "importance": imp_ab},
