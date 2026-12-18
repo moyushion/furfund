@@ -17,8 +17,24 @@
     error: null
   };
 
+  /* The published app is fronted by a share link; the share code is passed
+     along on every asset request so the app also works when cookies are
+     unavailable (for example in a judge\'s incognito session). */
+  var SHARE = (function () {
+    try {
+      return new URLSearchParams(window.location.search).get("sharecode");
+    } catch (e) {
+      return null;
+    }
+  })();
+
+  function assetUrl(path) {
+    if (!SHARE) return path;
+    return path + (path.indexOf("?") >= 0 ? "&" : "?") + "sharecode=" + encodeURIComponent(SHARE);
+  }
+
   function fetchJSON(path) {
-    return fetch(path, { cache: "no-cache" }).then(function (r) {
+    return fetch(assetUrl(path), { cache: "no-cache" }).then(function (r) {
       if (!r.ok) throw new Error(path + " -> HTTP " + r.status);
       return r.json();
     });
@@ -120,6 +136,7 @@
     D: D,
     load: load,
     money: money, pct: pct, num: num, ageLabel: ageLabel, esc: esc,
+    assetUrl: assetUrl,
     Store: Store, speciesCounts: speciesCounts, segmentName: segmentName
   };
 })(window);

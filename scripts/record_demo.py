@@ -31,9 +31,9 @@ CAPTION_CSS = """
 #ff-cap.show { opacity: 1; }
 #ff-cap .k { color: #6fd6c0; font-weight: 800; }
 #ff-watermark {
-  position: fixed; right: 16px; top: 14px; z-index: 9999; pointer-events: none;
-  font: 800 13px/1 "Segoe UI", system-ui, sans-serif; letter-spacing: .10em;
-  color: rgba(109,214,192,.75); text-transform: uppercase;
+  position: fixed; left: 18px; bottom: 14px; z-index: 9999; pointer-events: none;
+  font: 800 12px/1 "Segoe UI", system-ui, sans-serif; letter-spacing: .12em;
+  color: rgba(13,90,78,.55); text-transform: uppercase;
 }
 """
 
@@ -182,8 +182,14 @@ def main():
         page.click("#modal-pay", timeout=8000)
         page.wait_for_timeout(2200)
         say(page, "Receipt shows the split: <b>85% care · 10% shelter ops · 5% platform</b>.", 3.2)
-        page.click("#receipt-me", timeout=6000)
-        page.wait_for_timeout(2000)
+        page.wait_for_timeout(1200)
+        # close the receipt before moving on, otherwise its backdrop keeps the
+        # rest of the recording dimmed and swallows the next clicks
+        try:
+            page.click("#receipt-close", timeout=4000)
+        except Exception as e:
+            print("receipt close skipped:", e)
+        page.wait_for_timeout(900)
 
         # ------------------------------------------------- 5 leaderboard
         page.goto(base + "/#/leaderboard", wait_until="networkidle")

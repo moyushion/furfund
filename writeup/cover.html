@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>FurFund cover</title>
+<style>
+  * { box-sizing:border-box; margin:0; }
+  body {
+    width:1200px; height:630px; overflow:hidden; position:relative;
+    font-family:"Segoe UI", system-ui, -apple-system, Arial, sans-serif;
+    background:
+      radial-gradient(760px 420px at 8% -18%, rgba(109,214,192,.42), transparent 62%),
+      radial-gradient(620px 340px at 96% 4%, rgba(251,199,119,.34), transparent 60%),
+      linear-gradient(160deg,#0e2b28 0%,#0b1f24 46%,#101820 100%);
+    color:#eafaf6; display:flex; flex-direction:column; justify-content:space-between;
+    padding:56px 64px;
+  }
+  .row { display:flex; align-items:flex-start; justify-content:space-between; gap:40px; }
+  .brand { display:flex; align-items:center; gap:13px; }
+  .mark { width:42px; height:42px; fill:#6fd6c0; }
+  .name { font-size:25px; font-weight:800; letter-spacing:-.02em; }
+  .by { font-size:12.5px; font-weight:700; letter-spacing:.12em; text-transform:uppercase;
+        color:rgba(234,250,246,.52); margin-top:2px; }
+  .pill { display:inline-flex; align-items:center; gap:8px; padding:8px 16px; border-radius:999px;
+          background:rgba(109,214,192,.13); border:1px solid rgba(109,214,192,.36);
+          font-size:12.5px; font-weight:800; letter-spacing:.06em; text-transform:uppercase;
+          color:#8fe6d3; }
+  .dot { width:7px; height:7px; border-radius:50%; background:#6fd6c0; }
+  h1 { font-size:57px; line-height:1.06; letter-spacing:-.035em; font-weight:800; max-width:19ch; }
+  h1 .accent { color:#6fd6c0; }
+  .lede { margin-top:20px; font-size:18.5px; line-height:1.5; color:rgba(234,250,246,.76); max-width:54ch; }
+  .stats { display:flex; gap:44px; }
+  .stat .v { font-size:31px; font-weight:800; letter-spacing:-.03em; color:#f4fbf9; }
+  .stat .k { font-size:11.5px; font-weight:700; letter-spacing:.1em; text-transform:uppercase;
+             color:rgba(234,250,246,.5); margin-top:3px; }
+  .foot { display:flex; align-items:flex-end; justify-content:space-between; gap:30px;
+          border-top:1px solid rgba(234,250,246,.14); padding-top:24px; }
+  .tags { font-size:14px; color:rgba(234,250,246,.66); font-weight:600; }
+  .url { font-size:14.5px; font-weight:800; color:#8fe6d3; }
+  .marks { display:flex; gap:10px; align-items:center; }
+  .chip { font-size:12px; font-weight:700; padding:6px 12px; border-radius:999px;
+          background:rgba(255,255,255,.07); border:1px solid rgba(255,255,255,.13);
+          color:rgba(234,250,246,.78); }
+</style>
+</head>
+<body>
+  <div class="row">
+    <div class="brand">
+      <svg class="mark" viewBox="0 0 32 32">
+        <ellipse cx="8.6" cy="10.2" rx="3.5" ry="4.2" transform="rotate(-18 8.6 10.2)"/>
+        <ellipse cx="14.6" cy="7.4" rx="3.4" ry="4.3"/>
+        <ellipse cx="20.8" cy="9.2" rx="3.4" ry="4.2" transform="rotate(16 20.8 9.2)"/>
+        <ellipse cx="25.4" cy="14.6" rx="3.2" ry="3.8" transform="rotate(34 25.4 14.6)"/>
+        <path d="M16 14.2c5 0 8.6 3.6 8.6 8 0 3.6-3.9 5.9-8.6 5.9s-8.6-2.3-8.6-5.9c0-4.4 3.6-8 8.6-8z"/>
+      </svg>
+      <div>
+        <div class="name">FurFund</div>
+        <div class="by">PetFinder.my · AI Fur Good</div>
+      </div>
+    </div>
+    <div class="pill"><span class="dot"></span>Team FurFund · 2026</div>
+  </div>
+
+  <div>
+    <h1>Every rescue animal needs an advocate.<br/><span class="accent">We price the ask.</span></h1>
+    <p class="lede">An AI fundraising system for animal rescues: it reads the adoption record,
+      decides which animal needs money most, sizes the sponsorship ask, and screens the public
+      leaderboard so it cannot be gamed. Every model output is computed offline — inference costs nothing.</p>
+  </div>
+
+  <div class="stats">
+    <div class="stat"><div class="v">44.4%</div><div class="k">5-class accuracy</div></div>
+    <div class="stat"><div class="v">0.75</div><div class="k">readiness ROC-AUC</div></div>
+    <div class="stat"><div class="v">93%</div><div class="k">bot recall @1% FPR</div></div>
+    <div class="stat"><div class="v">RM 0</div><div class="k">inference cost</div></div>
+    <div class="stat"><div class="v">RM 1.70</div><div class="k">hosting / 1k users</div></div>
+  </div>
+
+  <div class="foot">
+    <div class="marks">
+      <div class="chip">CatBoost · LightGBM · CNN</div>
+      <div class="chip">5-fold CV</div>
+      <div class="chip">simulated payments</div>
+      <div class="chip">open source</div>
+    </div>
+    <div class="url">github.com/moyushion/furfund</div>
+  </div>
+</body>
+</html>

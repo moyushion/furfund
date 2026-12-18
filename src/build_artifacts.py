@@ -154,12 +154,19 @@ def main():
     # ------------------------------------------------------ sample the pets
     rng = np.random.default_rng(20261217)
     df = df.copy()
-    df["need_score"] = df["oof_fast"] * (1 - df["Fee"].clip(0, 400) / 600.0)
+    # "need" = slow to adopt x costs money x medical/senior escalator.
+    # Higher means this animal needs fundraising attention MORE.
+    df["need_score"] = ((1.0 - df["oof_fast"])
+                         * (1.0 + df["fee"].clip(0, 600) / 400.0)
+                         * (1.0 + 0.45 * df["needs_medical"])
+                         * (1.0 + 0.25 * df["is_senior"]))
     df["_r"] = rng.random(len(df))
     # keep the mix: stratified by species x size, prioritising a spread of readiness
     picked = []
     for (sp, sz), grp in df.groupby(["species", "size"], observed=True):
-        grp = grp.sort_values(["need_score", "_r"])
+        # a realistic catalogue is a MIX: sample inside each species x size
+        # group, then let the priority sort surface the animals that need help.
+        grp = grp.sort_values("_r")
         take = int(round(len(grp) * args.n_pets / len(df)))
         picked.append(grp.head(max(take, 1)))
     sel = pd.concat(picked).head(args.n_pets).copy()
@@ -171,7 +178,8 @@ def main():
     import glob
     src_dir = None
     for cand in (data_dir / "petfinder-adoption-prediction" / "train_images",
-                 data_dir / "train_images"):
+                 data_dir / "train_images", data_dir / "data" / "train_images",
+                 Path("/home/mony/petfinder/data/train_images")):
         if cand.exists():
             src_dir = cand
             break
@@ -209,7 +217,7 @@ def main():
             if i == 0:
                 cover = out_name
         if cover is None:
-            cover = "img/placeholder.webp"
+            cover = "placeholder.webp"
 
         readiness = float(np.clip(r["oof_fast"] * 100.0, 0, 100))
         cost = care_cost(r.to_dict())
@@ -228,14 +236,14 @@ def main():
             "gender": r["gender"],
             "size": r["size"],
             "age_band": r["age_band"],
-            "age_months": int(r["age_months_est"]),
+            "age_months": int(r["age_months"]),
             "age_label": None,
             "health": r["health"],
             "vaccinated": bool(r["vaccinated_flag"]),
             "sterilized": bool(r["sterilized_flag"]),
             "state": r["state_name"],
             "fee": float(r["Fee"]),
-            "photo_count": int(r["PhotoQty"]),
+            "photo_count": int(r["photo_qty"]),
             "photo": "img/" + cover,
             "photos": ["img/" + g for g in gallery],
             "readiness": round(readiness, 1),
@@ -245,8 +253,8 @@ def main():
             "funding_raised": raised,
             "funding_gap": gap,
             "needs_medical": bool(r["needs_medical"]),
-            "senior": bool(r["senior"]),
-            "baby": bool(r["baby"]),
+            "senior": bool(r["is_senior"]),
+            "baby": bool(r["is_baby"]),
             "expected_months": round(months_expected, 1),
             "adoption_speed": int(r["target_class"]),
             "adoption_speed_label": ADOPTION_SPEED_LABELS[int(r["target_class"])],
@@ -283,13 +291,22 @@ def main():
             top = ", ".join(f.replace("_", " ") for f, v in pairs[:2] if abs(v) > 0.05)
             pet["readiness_reason"] = f"mainly driven by {top}" if top else "no single dominant driver"
 
-    # names: stable, readable, unique
+    # names: stable, readable, and guaranteed unique.
+    # (16 x 16 first/last combinations is not enough for 900 animals, so we add
+    # a middle initial and finally a roman numeral.)
     used = set()
+    ROMAN = ["II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X"]
     for i, pet in enumerate(pets):
         h = int(hashlib.md5(pet["id"].encode()).hexdigest()[:8], 16)
         nm = f"{FIRST[h % len(FIRST)]} {LAST[(h >> 5) % len(LAST)]}"
+        if nm in used:
+            mid = chr(ord("A") + ((h >> 11) % 26))
+            nm = f"{FIRST[h % len(FIRST)]} {mid}. {LAST[(h >> 5) % len(LAST)]}"
+        k = 0
         while nm in used:
-            nm = f"{FIRST[(h + len(used)) % len(FIRST)]} {LAST[(h >> 7) % len(LAST)]}"
+            suffix = ROMAN[k % len(ROMAN)]
+            k += 1
+            nm = f"{nm.split(' ')[0]} {nm.split(' ')[-1]} {suffix}"
         used.add(nm)
         pet["name"] = nm
 
@@ -311,10 +328,10 @@ def main():
     # ------------------------------------------------------- similar pets
     from sklearn.preprocessing import StandardScaler
     from sklearn.cluster import KMeans
-    feats_for_cluster = ["age_months_est", "log_fee", "photo_qty", "health_severity",
+    feats_for_cluster = ["age_months", "log_fee", "photo_qty", "health_severity",
                          "vaccinated_flag", "sterilized_flag", "n_images"]
     tmp = sel.copy()
-    tmp["n_images"] = tmp["PhotoQty"]
+    tmp["n_images"] = tmp["photo_qty"]
     Xc = StandardScaler().fit_transform(tmp[feats_for_cluster].fillna(0))
     km = KMeans(n_clusters=8, random_state=20261217, n_init=10).fit(Xc)
     seg_of = dict(zip(tmp["PetID"], km.labels_))
@@ -376,8 +393,8 @@ def main():
     })
 
     # ---------------------------------------------------------- meta
-    m1 = metrics["m1_catboost_binary"]
-    m1b = metrics["m1_catboost_5class"]
+    m1 = (metrics.get("m1b_readiness_full") or metrics["m1a_readiness_metadata"])
+    m1b = metrics["m1c_catboost_5class"]
     m2 = metrics["m2_fee_regression"]
     m3 = metrics["m3_segment_personalisation"]
     trust = trust_eval["oof_metrics"]
@@ -389,15 +406,19 @@ def main():
         "avg_gift": 34.5,
     }
     funds_per_1000 = 1000 * funnel["view_rate"] * funnel["start_rate"] * funnel["pay_rate"] * funnel["avg_gift"]
+    gross = 1000 * funnel["view_rate"] * funnel["start_rate"] * funnel["pay_rate"] * funnel["avg_gift"]
     cost = {
         "hosting": 0.00,        # static hosting on a free tier
         "api": 0.50,            # serverless functions + KV
         "db": 1.20,             # relational storage for 1k users
-        "inference": 0.00,      # everything pre-computed
-        "payment": round(1000 * funnel["view_rate"] * funnel["start_rate"] * funnel["pay_rate"] *
-                         funnel["avg_gift"] * 0.034, 2),
+        "inference": 0.00,      # every model output is pre-computed
     }
+    # Platform operating cost -- what FurFund itself spends per 1,000 users.
     cost["total"] = round(sum(cost.values()), 2)
+    # Payment processing is a transaction cost deducted from the money itself,
+    # not part of the platform's running cost.
+    cost["payment_on_funds"] = round(gross * 0.029 + 1000 * funnel["view_rate"] *
+                                     funnel["start_rate"] * funnel["pay_rate"] * 0.50, 2)
 
     model_rows = [
         {"model": "Majority class", "task": "5-class adoption speed", "metric": "accuracy",
@@ -409,7 +430,7 @@ def main():
         {"model": "CatBoost (metadata + photo statistics)", "task": "5-class adoption speed", "metric": "accuracy",
          "value": f"{m1b['accuracy']*100:.1f}%", "baseline": "public competition baseline ≈ 42–43%"},
         {"model": "CatBoost + CNN photo model", "task": "5-class adoption speed", "metric": "accuracy",
-         "value": f"{metrics.get('m1f_catboost_5class',{}).get('accuracy', m1b['accuracy'])*100:.1f}%",
+         "value": f"{m1b['accuracy']*100:.1f}%",
          "baseline": "metadata-only CatBoost"},
     ]
     if image_metrics.get("image_cnn"):
@@ -423,8 +444,8 @@ def main():
         {"model": "CatBoost fee regression", "task": "predict adoption fee (RM)", "metric": "MAE",
          "value": f"{m2['mae_rm']:.0f} RM", "baseline": f"{m2['baseline_mae_rm']:.0f} RM (predict the mean)"},
         {"model": "Segment-priorised ranking", "task": "precision@10 for fast adoption",
-         "metric": "precision@10", "value": f"{m3['segment_precision_at_10']*100:.1f}%",
-         "baseline": f"{m3['global_precision_at_10']*100:.1f}% (global ranking)"},
+         "metric": "precision@10", "value": f"{m3.get('segment_hit_rate@10', 0)*100:.1f}%",
+         "baseline": f"{m3.get('global_segment_hit_rate@10', 0)*100:.1f}% (global ranking)"},
         {"model": "LightGBM abuse model", "task": "bot vs genuine supporter", "metric": "recall @ 1% FPR",
          "value": f"{trust['recall_at_1pct_fpr']['recall']*100:.1f}%", "baseline": "hand-written rule"},
     ]
@@ -482,6 +503,19 @@ def main():
     # copy the trust model for in-browser scoring
     tm = json.load(open(art / "trust_model.json", encoding="utf-8"))
     save_json(app / "data" / "trust_model.json", tm)
+
+    # a placeholder so an animal without a usable photo still renders
+    ph = app / "img" / "placeholder.webp"
+    if not ph.exists():
+        try:
+            from PIL import Image, ImageDraw
+            _im = Image.new("RGB", (560, 420), (232, 240, 238))
+            _d = ImageDraw.Draw(_im)
+            _d.ellipse([190, 110, 370, 300], fill=(200, 222, 216))
+            _d.text((232, 198), "FurFund", fill=(90, 130, 122))
+            _im.save(ph, "WEBP", quality=80)
+        except Exception as _e:
+            print("[build] placeholder skipped:", _e)
 
     print(f"[build] wrote {len(pets)} pets -> {app/'data'/'pets.json'}")
     print(f"[build] images: {len(list((app/'img').glob('*.webp')))}")

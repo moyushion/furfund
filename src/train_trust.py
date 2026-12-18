@@ -122,14 +122,21 @@ def export_lgbm_json(booster, feature_names):
     trees = []
 
     def walk(node):
+        # lightgbm 4.x dumps "left_child"/"right_child"; older/newer builds
+        # use "left"/"right". Accept both.
         if "leaf_value" in node and "split_feature" not in node:
             return {"v": float(node["leaf_value"])}
+        left = node.get("left", node.get("left_child"))
+        right = node.get("right", node.get("right_child"))
+        dl = node.get("default_left", True)
+        if isinstance(dl, str):
+            dl = dl not in ("0", "false", "False")
         return {
             "f": int(node["split_feature"]),
             "t": float(node["threshold"]),
-            "dl": bool(node.get("default_left", True)),
-            "l": walk(node["left"]),
-            "r": walk(node["right"]),
+            "dl": bool(dl),
+            "l": walk(left),
+            "r": walk(right),
         }
 
     for t in dump["tree_info"]:

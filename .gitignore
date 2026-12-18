@@ -11,6 +11,7 @@ petfinder-adoption-prediction/
 /work/
 /artifacts/
 /demo/raw_video/
+/demo/frames/
 /shots/
 *.part
 *.log

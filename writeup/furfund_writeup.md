@@ -58,23 +58,37 @@ baseline and **{{ACC_LR}}%** for one-hot logistic regression — in the range
 published for this dataset. The binary model (sold within a month) reaches
 **{{AUC_READY}}** ROC-AUC.
 
-**Photos.** A fine-tuned ResNet-18 reaches **{{AUC_IMG}}** ROC-AUC on photos
-alone. Hand-crafted photo statistics (brightness, sharpness, colourfulness)
-also let us tell shelters *why* a listing underperforms: a dim or soft first
-photo is a free lever on response, and {{PCT_DIM}}% of listings have one.
+**Photos — an honest result.** A fine-tuned ResNet-18 reaches **{{AUC_IMG}}**
+ROC-AUC on photos alone. Adding the photo statistics to the metadata model did
+**not** move the readiness score ({{AUC_READY}} → {{AUC_READY_PHOTO}}): the
+catalogue already carries most of the signal, and we would rather say so than
+quote a lift that is not there. What the photos *do* buy is actionable —
+brightness, sharpness and colourfulness tell a shelter that its listing photos
+are dim or soft, which is a free lever on response, and **{{PCT_DIM}}% of
+listings have a dim photo set**.
 
 **Value and priority.** A fee regression (CatBoost, MAE {{MAE_FEE}} RM against
 {{MAE_BASE}} RM for a mean-predictor) anchors the ask; a transparent care-cost
 table turns it into a monthly figure. Support priority is a **documented policy
 function** over two model outputs — the funding gap, and months-to-home from
 the readiness model — with the weights stated in the notebook. We label it a
-policy choice, not a learned parameter.
+policy choice, not a learned parameter. (The fee turns out to be very close to
+a per-breed price list, so that model is a near-lookup: we use it as a sanity
+anchor on the ask, not as a discovery.)
 
-**Segment personalisation.** Donors care about a *kind* of animal. We tested
-whether a segment prior beats a global ranking, measuring precision@10 for
-"adopted within a month" out of fold: **{{PREC_SEG}}%** with the segment prior
-against **{{PREC_GLOBAL}}%** global. We ship it only because the lift is real,
-and the notebook shows the full λ sweep so the number can be judged.
+**Segment personalisation — a negative result we did not ship.** Donors care
+about a *kind* of animal, so we tested a segment prior (species × size × age
+band) against the plain global ranking, out of fold. It did not work: the
+share of the top 10 that matched the donor's own segment moved from
+**{{PREC_GLOBAL}}%** to **{{PREC_SEG}}%** — inside the noise — while the share
+of the top 10 that was actually *quick to adopt* fell from
+**{{FAST_TOP10_GLOBAL}}%** to **{{FAST_TOP10_SEG}}%**. Personalising the rank
+made the list worse on both counts, so **the segment prior is not in the
+shipped system**. (One subtlety worth stating: a segment prior is constant
+inside a segment, so it cannot reorder a segment — it can only move whole
+segments up the list. Measuring precision@10 *within* a segment would
+therefore have returned a meaningless zero; the notebook measures the
+cross-segment effect instead.)
 
 **Abuse detection.** A public leaderboard invites point-farming. A LightGBM
 model over {{TRUST_FEATURES}} behavioural signals catches **{{TRUST_RECALL}}%**
@@ -101,6 +115,7 @@ runs **in the browser**, so screening a supporter costs nothing.
 - **The conversion funnel is assumed, not measured.** Every RM in the numbers
   below inherits that uncertainty, so the plan is sized against the pessimistic
   end of the intervals.
+- **Segment personalisation did not survive its own test** and was dropped.
 - The care-cost model is a stated cost table, not a learned model, and the fee
   model is only a weak proxy for the same thing. Both are cross-checked; neither
   is presented as ground truth.

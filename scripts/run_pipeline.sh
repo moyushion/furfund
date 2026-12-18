@@ -24,7 +24,7 @@ stage_prep() {
 
 stage_tabular() {
   log "tabular models (M1a/M1b readiness, M1c 5-class, M2 fee, M3 segments)"
-  "$BASE" src/train_tabular.py --data "$WORK" --out "$ART" --folds 5
+  "$BASE" src/train_tabular.py --data "$WORK" --out "$ART" --folds 5 --reuse
 }
 
 stage_image() {

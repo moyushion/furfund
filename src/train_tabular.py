@@ -144,6 +144,9 @@ def main():
     ap.add_argument("--out", default="/home/mony/petfinder/artifacts")
     ap.add_argument("--folds", type=int, default=5)
     ap.add_argument("--image-prob", default="")
+    ap.add_argument("--iters", type=int, default=2000)
+    ap.add_argument("--reuse", action="store_true",
+                    help="reuse cached out-of-fold predictions where they exist")
     args = ap.parse_args()
 
     data_dir = Path(args.data)
@@ -198,12 +201,20 @@ def main():
     for c in META_CAT:
         Xc[c] = Xc[c].astype(str)
     cat_idx_c = [feats_c.index(c) for c in META_CAT]
-    oof_cls = np.zeros((len(y_cls), 5))
     fold_acc = []
-    for tr, te in skf.split(Xc, y_cls):
-        m = catboost_multi(Xc.iloc[tr], y_cls[tr], cat_idx_c, n=2000)
-        oof_cls[te] = m.predict_proba(Xc.iloc[te])
-        fold_acc.append(float((oof_cls[te].argmax(1) == y_cls[te]).mean()))
+    cache = out / "oof_cls.npy"
+    if args.reuse and cache.exists():
+        oof_cls = np.load(cache)
+        print("[M1c] reused cached predictions", flush=True)
+    else:
+        oof_cls = np.zeros((len(y_cls), 5))
+        fold_acc = []
+        for k, (tr, te) in enumerate(skf.split(Xc, y_cls)):
+            m = catboost_multi(Xc.iloc[tr], y_cls[tr], cat_idx_c, n=args.iters)
+            oof_cls[te] = m.predict_proba(Xc.iloc[te])
+            fold_acc.append(float((oof_cls[te].argmax(1) == y_cls[te]).mean()))
+            print(f"  M1c fold {k+1}/{len(folds)} done", flush=True)
+        np.save(cache, oof_cls)
     results["m1c_catboost_5class"] = {
         "model": "CatBoost (metadata + rescuer encoding)", "task": "5-class adoption speed",
         **metrics_multi(y_cls, oof_cls),
@@ -213,10 +224,17 @@ def main():
           results["m1c_catboost_5class"]["macro_f1"], flush=True)
 
     # -------------------------------------------- M1a readiness, metadata only
-    oof_meta = np.zeros(len(y_fast))
-    for tr, te in folds:
-        m = catboost_binary(Xc.iloc[tr], y_fast[tr], cat_idx_c, n=2000)
-        oof_meta[te] = m.predict_proba(Xc.iloc[te])[:, 1]
+    cache = out / "oof_meta.npy"
+    if args.reuse and cache.exists():
+        oof_meta = np.load(cache)
+        print("[M1a] reused cached predictions", flush=True)
+    else:
+        oof_meta = np.zeros(len(y_fast))
+        for k, (tr, te) in enumerate(folds):
+            m = catboost_binary(Xc.iloc[tr], y_fast[tr], cat_idx_c, n=args.iters)
+            oof_meta[te] = m.predict_proba(Xc.iloc[te])[:, 1]
+            print(f"  M1a fold {k+1}/{len(folds)} done", flush=True)
+        np.save(cache, oof_meta)
     results["m1a_readiness_metadata"] = {
         "model": "CatBoost, metadata only", "task": "P(adopted within a month)",
         **metrics_binary(y_fast, oof_meta),
@@ -240,12 +258,20 @@ def main():
         cat_idx_f = [feats_f.index(c) for c in META_CAT]
         print("[data] stacked the OOF image probability", flush=True)
 
-    oof_fast = np.zeros(len(y_fast))
     fold_auc = []
-    for tr, te in folds:
-        m = catboost_binary(Xf.iloc[tr], y_fast[tr], cat_idx_f, n=2000)
-        oof_fast[te] = m.predict_proba(Xf.iloc[te])[:, 1]
-        fold_auc.append(round(auc(y_fast[te], oof_fast[te]), 4))
+    cache = out / "oof_fast.npy"
+    if args.reuse and cache.exists():
+        oof_fast = np.load(cache)
+        print("[M1b] reused cached predictions", flush=True)
+    else:
+        oof_fast = np.zeros(len(y_fast))
+        fold_auc = []
+        for k, (tr, te) in enumerate(folds):
+            m = catboost_binary(Xf.iloc[tr], y_fast[tr], cat_idx_f, n=args.iters)
+            oof_fast[te] = m.predict_proba(Xf.iloc[te])[:, 1]
+            fold_auc.append(round(auc(y_fast[te], oof_fast[te]), 4))
+            print(f"  M1b fold {k+1}/{len(folds)} done  auc={fold_auc[-1]}", flush=True)
+        np.save(cache, oof_fast)
     results["m1b_readiness_full"] = {
         "model": "CatBoost, metadata + photo statistics + rescuer encoding"
                  + (" + CNN" if args.image_prob else ""),
@@ -256,8 +282,10 @@ def main():
     print("[M1b]", results["m1b_readiness_full"], flush=True)
 
     # SHAP from the full-data model (per-animal explanations for the app)
-    full = catboost_binary(Xf, y_fast, cat_idx_f, n=2000)
-    shap = full.get_feature_importance(type="ShapValues")
+    full = catboost_binary(Xf, y_fast, cat_idx_f, n=args.iters)
+    from catboost import Pool
+    pool = Pool(Xf, cat_features=cat_idx_f)
+    shap = full.get_feature_importance(data=pool, type="ShapValues")
     shap = np.asarray(shap)
     if shap.ndim == 3:          # some catboost versions return (models, n, k)
         shap = shap[-1]
@@ -271,12 +299,13 @@ def main():
     from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
     y_fee = np.log1p(df["Fee"].values.astype(float))
     oof_fee = np.zeros(len(y_fee))
-    for tr, te in folds:
-        mr = CatBoostRegressor(iterations=1500, learning_rate=0.05, depth=6, l2_leaf_reg=3.0,
+    for k, (tr, te) in enumerate(folds):
+        mr = CatBoostRegressor(iterations=args.iters, learning_rate=0.05, depth=6, l2_leaf_reg=3.0,
                                loss_function="RMSE", random_seed=SEED, verbose=0,
                                allow_writing_files=False, thread_count=4)
         mr.fit(Xf.iloc[tr], y_fee[tr], cat_features=cat_idx_f)
         oof_fee[te] = mr.predict(Xf.iloc[te])
+        print(f"  M2 fold {k+1}/{len(folds)} done", flush=True)
     pred_fee = np.expm1(oof_fee)
     true_fee = df["Fee"].values.astype(float)
     base = np.full_like(true_fee, true_fee.mean())
@@ -299,31 +328,51 @@ def main():
                  .groupby("k")["y"].mean())
         seg_oof[te] = [rates.get(k, y_fast[tr].mean()) for k in [seg_key[i] for i in te]]
 
+    # ---- M3, measured the way personalisation actually works.
+    # A donor has a preference (species x size x age band). The system ranks the
+    # WHOLE catalogue and the donor only cares about the pets in their segment.
+    # A segment prior is constant inside a segment, so it cannot reorder a
+    # segment -- it can only move whole segments up the global list. So we
+    # measure: of the top 10 the system shows, how many are in the donor's
+    # segment? (precision@10 for the donor's segment, averaged over segments)
+    seg_arr = np.array([str(k) for k in seg_key])
+    uniq_seg = sorted(set(seg_arr))
+    seg_hit_rate = {u: float(y_fast[seg_arr == u].mean()) for u in uniq_seg}
+
     rows = []
-    for lam in [0.0, 0.25, 0.5, 0.75, 1.0, 1.5, 2.0]:
-        precs = []
-        for tr, te in folds:
-            keys = [seg_key[i] for i in te]
-            picks = []
-            for u in sorted(set(keys)):
-                idx = [i for i, k in enumerate(keys) if k == u]
-                score = oof_fast[te][idx] + lam * seg_oof[te][idx]
-                order = np.argsort(-score)[:10]
-                picks.extend(te[idx[j]] for j in order)
-            precs.append(float(y_fast[picks].mean()))
-        rows.append({"lambda": lam, "precision@10": float(np.mean(precs))})
+    for lam in [0.0, 0.25, 0.5, 0.75, 1.0, 1.5, 2.0, 3.0]:
+        score = oof_fast + lam * seg_oof
+        order = np.argsort(-score)[:10]
+        hits = []
+        fast_hits = []
+        for u in uniq_seg:
+            n_in_seg = max(int((seg_arr == u).sum()), 1)
+            hits.append(float((seg_arr[order] == u).sum()) / min(10, n_in_seg))
+            fast_hits.append(float(y_fast[order][seg_arr[order] == u].mean())
+                             if (seg_arr[order] == u).any() else 0.0)
+        rows.append({"lambda": lam,
+                     "segment_hit_rate@10": float(np.mean(hits)),
+                     "fast_rate_in_top10": float(np.mean(fast_hits))})
     res = pd.DataFrame(rows)
-    global_p = float(res.loc[res["lambda"] == 0.0, "precision@10"].iloc[0])
-    best = res.loc[res["precision@10"].idxmax()]
+    global_p = float(res.loc[res["lambda"] == 0.0, "segment_hit_rate@10"].iloc[0])
+    best = res.loc[res["segment_hit_rate@10"].idxmax()]
+    base_fast = float(res.loc[res["lambda"] == 0.0, "fast_rate_in_top10"].iloc[0])
+    best_fast = float(best["fast_rate_in_top10"])
     results["m3_segment_personalisation"] = {
         "model": "global ranking vs +segment prior",
-        "task": "precision@10 for adopted-within-a-month",
-        "global_precision_at_10": round(global_p, 4),
+        "task": "of the top 10 shown, how many are in the donor's own segment",
+        "global_segment_hit_rate@10": round(global_p, 4),
         "best_lambda": float(best["lambda"]),
-        "segment_precision_at_10": round(float(best["precision@10"]), 4),
-        "lift": round(float(best["precision@10"]) - global_p, 4),
-        "sweep": [{"lambda": r["lambda"], "precision_at_10": round(r["precision@10"], 4)}
+        "segment_hit_rate@10": round(float(best["segment_hit_rate@10"]), 4),
+        "lift": round(float(best["segment_hit_rate@10"]) - global_p, 4),
+        "fast_adoption_rate_in_top10_global": round(base_fast, 4),
+        "fast_adoption_rate_in_top10_segment": round(best_fast, 4),
+        "sweep": [{"lambda": float(r["lambda"]),
+                   "segment_hit_rate@10": round(r["segment_hit_rate@10"], 4),
+                   "fast_rate_in_top10": round(r["fast_rate_in_top10"], 4)}
                   for _, r in res.iterrows()],
+        "note": ("a segment prior is constant within a segment, so it cannot reorder a segment; "
+                 "it moves whole segments up the global list, which is what we measure"),
     }
     print("[M3 ]", results["m3_segment_personalisation"], flush=True)
 

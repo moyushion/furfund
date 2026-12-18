@@ -18,10 +18,10 @@ with an abuse model that runs entirely in the browser.
 
 | | |
 |---|---|
-| Live demo | <!-- APP_URL --> |
-| Kaggle notebook (analysis + models) | <!-- NOTEBOOK_URL --> |
-| Kaggle writeup | <!-- WRITEUP_URL --> |
-| Demo video (≤3 min) | <!-- VIDEO_URL --> |
+| Live demo | https://furfund.workbuddy.link (deployed link) |
+| Kaggle notebook (analysis + models) | https://www.kaggle.com/code/monyzliang/furfund-analysis |
+| Kaggle writeup | *(submitted via the competition Writeup editor)* |
+| Demo video (≤3 min) | *(YouTube link added at submission)* |
 
 ---
 
@@ -111,3 +111,8 @@ out-of-fold predictions.
 MIT for the code. The PetFinder.my adoption dataset is redistributed by
 PetFinder.my under its own terms; this repository contains only derived
 features and model artefacts.
+
+## Public links
+
+* Code: https://github.com/moyushion/furfund
+* Notebook: https://www.kaggle.com/code/monyzliang/furfund-analysis

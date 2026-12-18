@@ -135,15 +135,25 @@ def pick_train_csv():
         raise SystemExit("no train.csv with the adoption-prediction schema found")
     return best[1]
 
+def find_any(name):
+    # case-insensitive search for a label file anywhere under /kaggle/input
+    for p in sorted(Path("/kaggle/input").rglob("*")):
+        if p.is_file() and p.name.lower() == name.lower():
+            return p
+    return None
+
 train_path = pick_train_csv()
 ROOT = train_path.parent
-DATA = train_path.parent
 print("chosen:", train_path)
 
 train = pd.read_csv(train_path)
-breed = pd.read_csv(next(p for p in ROOT.rglob("breed_labels.csv")))
-color = pd.read_csv(next(p for p in ROOT.rglob("color_labels.csv")))
-state = pd.read_csv(next(p for p in ROOT.rglob("state_labels.csv")))
+_b = find_any("breed_labels.csv")
+_c = find_any("color_labels.csv")
+_s = find_any("state_labels.csv")
+print("labels:", _b, _c, _s)
+breed = pd.read_csv(_b) if _b else pd.DataFrame(columns=["BreedID", "Type", "BreedName"])
+color = pd.read_csv(_c) if _c else pd.DataFrame(columns=["ColorID", "ColorName"])
+state = pd.read_csv(_s) if _s else pd.DataFrame(columns=["StateID", "StateName"])
 print(train.shape)
 train.head(3)
 """))
@@ -318,11 +328,17 @@ free lever on response.
 
 C.append(code("""
 from concurrent.futures import ProcessPoolExecutor
-from PIL import Image
+from PIL import Image, ImageDraw
 
-IMG_DIRS = [p for p in ROOT.rglob("train_images") if p.is_dir()]
+# the photo folder is a SIBLING of the train/ folder, so search the whole mount
+IMG_DIRS = sorted(p for p in Path("/kaggle/input").rglob("train_images") if p.is_dir())
 IMG_DIR = IMG_DIRS[0] if IMG_DIRS else None
 print("image dir:", IMG_DIR)
+print("top-level of /kaggle/input:")
+for p in sorted(Path("/kaggle/input").iterdir())[:12]:
+    print("   ", p)
+    for q in sorted(p.iterdir())[:8]:
+        print("        ", q)
 
 def _stat_one(path):
     try:
@@ -594,7 +610,11 @@ full = cat_bin(Xf, y_fast, cat_idx_f, n=2000)
 imp = pd.DataFrame({"feature": feats_f, "importance": full.feature_importances_}).sort_values("importance", ascending=False)
 print(imp.head(15).to_string(index=False))
 
-shap = full.get_feature_importance(pooled=False, type="ShapValues")
+from catboost import Pool
+_pool = Pool(Xf, cat_features=cat_idx_f)          # SHAP needs the training data
+shap = np.asarray(full.get_feature_importance(data=_pool, type="ShapValues"))
+if shap.ndim == 3:            # some catboost versions return (models, n, k)
+    shap = shap[-1]
 contrib = shap[:, :-1]
 np.save("/kaggle/working/contrib_fast.npy", contrib)
 top_idx = np.argsort(-np.abs(contrib).mean(axis=0))[:8]
@@ -672,87 +692,102 @@ class PetDS(Dataset):
 """))
 
 C.append(code("""
+probe_auc = None
+cnn_auc = None
+oof_cnn = np.full(len(df), np.nan)
+
 # ---- frozen backbone probe -------------------------------------------------
-backbone = torchvision.models.resnet50(weights="IMAGENET1K_V2")
-backbone.fc = nn.Identity()
-backbone.eval().to(device)
+if files:
+    backbone = torchvision.models.resnet50(weights="IMAGENET1K_V2")
+    backbone.fc = nn.Identity()
+    backbone.eval().to(device)
 
-emb = np.zeros((len(df), 2048), dtype=np.float32)
-with torch.no_grad():
-    for i, pid in enumerate(df_img["PetID"]):
-        im = tf_eval(Image.open(files[pid][0]).convert("RGB")).unsqueeze(0).to(device)
-        emb[i] = backbone(im).squeeze(0).cpu().numpy()
-        if (i+1) % 3000 == 0: print("  embedding", i+1, "/", len(df_img))
+    emb = np.zeros((len(df), 2048), dtype=np.float32)
+    with torch.no_grad():
+        for i, pid in enumerate(df_img["PetID"]):
+            im = tf_eval(Image.open(files[pid][0]).convert("RGB")).unsqueeze(0).to(device)
+            emb[i] = backbone(im).squeeze(0).cpu().numpy()
+            if (i+1) % 3000 == 0: print("  embedding", i+1, "/", len(df_img))
 
-oof_probe = np.zeros(len(y_f))
-for tr, te in skf.split(emb, y_f):
-    m = LogisticRegression(max_iter=1500, C=0.05)
-    m.fit(emb[tr], y_f[tr])
-    oof_probe[te] = m.predict_proba(emb[te])[:, 1]
-probe_auc = float(roc_auc_score(y_f, oof_probe))
-print(f"frozen ResNet-50 probe ROC-AUC: {probe_auc:.4f}  (chance = 0.500)")
+    oof_probe = np.zeros(len(y_f))
+    for tr, te in skf.split(emb, y_f):
+        m = LogisticRegression(max_iter=1500, C=0.05)
+        m.fit(emb[tr], y_f[tr])
+        oof_probe[te] = m.predict_proba(emb[te])[:, 1]
+    probe_auc = float(roc_auc_score(y_f, oof_probe))
+    print(f"frozen ResNet-50 probe ROC-AUC: {probe_auc:.4f}  (chance = 0.500)")
+else:
+    probe_auc = None
+    print("no photos -> probe skipped")
 """))
 
 C.append(code("""
 # ---- end-to-end fine-tune ---------------------------------------------------
-if RUN_CNN:
-    net = torchvision.models.resnet18(weights="IMAGENET1K_V1")
-    net.fc = nn.Linear(512, 1)
-    net = net.to(device)
-    oof_cnn = np.zeros(len(y_f))
-    fold_auc = []
-    for fold, (tr, te) in enumerate(skf.split(df_img["PetID"], y_f)):
-        tr_ds = PetDS(df_img["PetID"].values[tr], y_f[tr], files, tf_train)
-        te_ds = PetDS(df_img["PetID"].values[te], y_f[te], files, tf_eval)
-        tr_dl = DataLoader(tr_ds, batch_size=BATCH, shuffle=True, num_workers=8, drop_last=True, pin_memory=True)
-        te_dl = DataLoader(te_ds, batch_size=BATCH, shuffle=False, num_workers=8, pin_memory=True)
-        opt = torch.optim.AdamW(net.parameters(), lr=3e-4, weight_decay=1e-4)
-        lossf = nn.BCEWithLogitsLoss()
-        scaler = torch.amp.GradScaler("cuda")
-        for ep in range(EPOCHS):
-            net.train()
-            for xb, yb in tr_dl:
-                xb, yb = xb.to(device), yb.to(device)
-                opt.zero_grad(set_to_none=True)
-                with torch.amp.autocast("cuda", dtype=torch.bfloat16):
-                    loss = lossf(net(xb).squeeze(-1), yb)
-                scaler.scale(loss).backward(); scaler.step(opt); scaler.update()
-        net.eval()
-        ps = []
-        with torch.no_grad():
-            for xb, _ in te_dl:
-                with torch.amp.autocast("cuda", dtype=torch.bfloat16):
-                    ps.append(torch.sigmoid(net(xb.to(device)).squeeze(-1)).float().cpu().numpy())
-        p = np.concatenate(ps)
-        oof_cnn[te] = p
-        fold_auc.append(round(float(roc_auc_score(y_f[te], p)), 4))
-        print(f"fold {fold}: ROC-AUC {fold_auc[-1]:.4f}")
-    cnn_auc = float(roc_auc_score(y_f, oof_cnn))
-    print(f"fine-tuned ResNet-18 ROC-AUC: {cnn_auc:.4f}")
-    pd.DataFrame({"PetID": df_img["PetID"], "img_prob": oof_cnn}).to_csv("/kaggle/working/image_prob.csv", index=False)
+if files and RUN_CNN:
+    if RUN_CNN:
+        net = torchvision.models.resnet18(weights="IMAGENET1K_V1")
+        net.fc = nn.Linear(512, 1)
+        net = net.to(device)
+        oof_cnn = np.zeros(len(y_f))
+        fold_auc = []
+        for fold, (tr, te) in enumerate(skf.split(df_img["PetID"], y_f)):
+            tr_ds = PetDS(df_img["PetID"].values[tr], y_f[tr], files, tf_train)
+            te_ds = PetDS(df_img["PetID"].values[te], y_f[te], files, tf_eval)
+            tr_dl = DataLoader(tr_ds, batch_size=BATCH, shuffle=True, num_workers=8, drop_last=True, pin_memory=True)
+            te_dl = DataLoader(te_ds, batch_size=BATCH, shuffle=False, num_workers=8, pin_memory=True)
+            opt = torch.optim.AdamW(net.parameters(), lr=3e-4, weight_decay=1e-4)
+            lossf = nn.BCEWithLogitsLoss()
+            scaler = torch.amp.GradScaler("cuda")
+            for ep in range(EPOCHS):
+                net.train()
+                for xb, yb in tr_dl:
+                    xb, yb = xb.to(device), yb.to(device)
+                    opt.zero_grad(set_to_none=True)
+                    with torch.amp.autocast("cuda", dtype=torch.bfloat16):
+                        loss = lossf(net(xb).squeeze(-1), yb)
+                    scaler.scale(loss).backward(); scaler.step(opt); scaler.update()
+            net.eval()
+            ps = []
+            with torch.no_grad():
+                for xb, _ in te_dl:
+                    with torch.amp.autocast("cuda", dtype=torch.bfloat16):
+                        ps.append(torch.sigmoid(net(xb.to(device)).squeeze(-1)).float().cpu().numpy())
+            p = np.concatenate(ps)
+            oof_cnn[te] = p
+            fold_auc.append(round(float(roc_auc_score(y_f[te], p)), 4))
+            print(f"fold {fold}: ROC-AUC {fold_auc[-1]:.4f}")
+        cnn_auc = float(roc_auc_score(y_f, oof_cnn))
+        print(f"fine-tuned ResNet-18 ROC-AUC: {cnn_auc:.4f}")
+        pd.DataFrame({"PetID": df_img["PetID"], "img_prob": oof_cnn}).to_csv("/kaggle/working/image_prob.csv", index=False)
+    else:
+        cnn_auc = float("nan")
+        oof_cnn = np.full(len(y_f), np.nan)
 else:
-    cnn_auc = float("nan")
-    oof_cnn = np.full(len(y_f), np.nan)
+    cnn_auc = None
+    print("no photos -> fine-tune skipped")
 """))
 
 C.append(code("""
 # ---- stack the image probability back into the tabular model ---------------
-if RUN_CNN:
-    img_map = pd.Series(oof_cnn, index=df["PetID"])
-    df["img_prob"] = df["PetID"].map(img_map)
-    df["img_prob"] = df["img_prob"].fillna(df["img_prob"].median())
-    feats_f = feats_f + ["img_prob"]
-    Xf = df[feats_f].copy()
-    for col in META_CAT:
-        Xf[col] = Xf[col].astype(str)
-    cat_idx_f = [feats_f.index(c) for c in META_CAT]
-    oof_fast = np.zeros(len(y_fast))
-    for tr, te in folds:
-        oof_fast[te] = cat_bin(Xf.iloc[tr], y_fast[tr], cat_idx_f).predict_proba(Xf.iloc[te])[:, 1]
-    m1b_cnn = {"roc_auc": round(float(roc_auc_score(y_fast, oof_fast)), 4),
-               "pr_auc": round(float(average_precision_score(y_fast, oof_fast)), 4),
-               "log_loss": round(float(log_loss(y_fast, oof_fast)), 4)}
-    print("M1b + CNN stacked:", m1b_cnn)
+if cnn_auc is not None:
+    if RUN_CNN:
+        img_map = pd.Series(oof_cnn, index=df["PetID"])
+        df["img_prob"] = df["PetID"].map(img_map)
+        df["img_prob"] = df["img_prob"].fillna(df["img_prob"].median())
+        feats_f = feats_f + ["img_prob"]
+        Xf = df[feats_f].copy()
+        for col in META_CAT:
+            Xf[col] = Xf[col].astype(str)
+        cat_idx_f = [feats_f.index(c) for c in META_CAT]
+        oof_fast = np.zeros(len(y_fast))
+        for tr, te in folds:
+            oof_fast[te] = cat_bin(Xf.iloc[tr], y_fast[tr], cat_idx_f).predict_proba(Xf.iloc[te])[:, 1]
+        m1b_cnn = {"roc_auc": round(float(roc_auc_score(y_fast, oof_fast)), 4),
+                   "pr_auc": round(float(average_precision_score(y_fast, oof_fast)), 4),
+                   "log_loss": round(float(log_loss(y_fast, oof_fast)), 4)}
+        print("M1b + CNN stacked:", m1b_cnn)
+    else:
+        m1b_cnn = None
 else:
     m1b_cnn = None
 """))
@@ -1302,9 +1337,11 @@ assumptions, not measurements** — the competition ships no donation telemetry.
 C.append(code("""
 funnel = dict(view_rate=0.62, start_rate=0.115, pay_rate=0.68, avg_gift=34.50)
 funds = 1000*funnel["view_rate"]*funnel["start_rate"]*funnel["pay_rate"]*funnel["avg_gift"]
-cost = dict(hosting=0.00, api=0.50, db=1.20, inference=0.00,
-            payment=round(funds*0.034,2))
-cost["total"]=round(sum(cost.values()),2)
+cost = dict(hosting=0.00, api=0.50, db=1.20, inference=0.00)
+cost["total"]=round(sum(cost.values()),2)            # platform operating cost
+# payment processing is a transaction cost deducted from the money itself,
+# not a platform running cost
+cost["payment_on_funds"]=round(funds*0.029 + 1000*funnel["view_rate"]*funnel["start_rate"]*funnel["pay_rate"]*0.50, 2)
 print("funds raised per 1,000 active users / month : RM %.2f" % funds)
 for k,v in cost.items(): print(f"  {k:12s} RM {v}")
 print("ratio (funds : cost) = %.0f : 1" % (funds/max(cost['total'],0.01)))
@@ -1321,7 +1358,11 @@ deployed system costs nothing to serve and has no inference path at all.
 C.append(code("""
 # ---------------- final model + SHAP for the app ----------------------------
 full = cat_bin(Xf, y_fast, cat_idx_f, n=2000)
-shap = full.get_feature_importance(pooled=False, type="ShapValues")
+from catboost import Pool
+_pool = Pool(Xf, cat_features=cat_idx_f)          # SHAP needs the training data
+shap = np.asarray(full.get_feature_importance(data=_pool, type="ShapValues"))
+if shap.ndim == 3:
+    shap = shap[-1]
 contrib = shap[:, :-1]
 feat_names = feats_f
 
@@ -1331,10 +1372,17 @@ def to_float_list(arr):
 # ---------------- pick the pets the app shows -------------------------------
 rng = np.random.default_rng(SEED)
 df["_r"] = rng.random(len(df))
-df["need_score"] = df["readiness"] * (1 - df["fee"].clip(0, 400) / 600.0)
+# "need" = slow to adopt x costs money x medical/senior escalator.
+# Higher means this animal needs fundraising attention MORE.
+df["need_score"] = ((1.0 - df["readiness"] / 100.0)
+                     * (1.0 + df["fee"].clip(0, 600) / 400.0)
+                     * (1.0 + 0.45 * df["needs_medical"])
+                     * (1.0 + 0.25 * df["is_senior"]))
 picked = []
 for (sp, sz), grp in df.groupby(["species", "size"], observed=True):
-    grp = grp.sort_values(["need_score", "_r"])
+    # a realistic catalogue is a MIX: sample inside each species x size
+    # group, then let the priority sort surface the animals that need help.
+    grp = grp.sort_values("_r")
     take = int(round(len(grp) * 900 / len(df)))
     picked.append(grp.head(max(take, 1)))
 sel = pd.concat(picked).head(900).copy().sort_values("need_score", ascending=False).reset_index(drop=True)
@@ -1455,7 +1503,25 @@ for _, r in sel.iterrows():
     pet["photo_tips"] = pet["photo_tips"][:2]
     pets.append(pet)
 
-print("built pets:", len(pets))
+# ---- make the display names unique (FIRST x LAST is only 256 combinations)
+_used = set()
+_ROMAN = ["II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X"]
+for _p in pets:
+    _parts = _p["name"].split(" ")
+    _nm = _p["name"]
+    if _nm in _used:
+        _h = int(hashlib.md5(_p["id"].encode()).hexdigest()[:8], 16)
+        _mid = chr(ord("A") + ((_h >> 11) % 26))
+        _nm = f"{_parts[0]} {_mid}. {_parts[-1]}"
+    _k = 0
+    while _nm in _used:
+        _sfx = _ROMAN[_k % len(_ROMAN)]
+        _k += 1
+        _nm = f"{_parts[0]} {_parts[-1]} {_sfx}"
+    _used.add(_nm)
+    _p["name"] = _nm
+
+print("built pets:", len(pets), "| unique names:", len({q["name"] for q in pets}))
 """))
 
 C.append(code("""
@@ -1467,6 +1533,14 @@ for pet in pets:
     same.sort(key=lambda q: -q["support_priority"])
     pet["similar"] = [q["id"] for q in same[:4]]
     pet["segment"] = seg_of.get(pet["id"], "")
+
+# a placeholder so an animal without a usable photo still renders
+if not (IMG_OUT / "placeholder.webp").exists():
+    _ph = Image.new("RGB", (560, 420), (232, 240, 238))
+    _d = ImageDraw.Draw(_ph)
+    _d.ellipse([190, 110, 370, 300], fill=(200, 222, 216))
+    _d.text((232, 198), "FurFund", fill=(90, 130, 122))
+    _ph.save(IMG_OUT / "placeholder.webp", "WEBP", quality=80)
 
 json.dump({"pets": pets}, open(OUT/"pets.json","w"), ensure_ascii=False, separators=(",",":"))
 print("wrote pets.json", (OUT/"pets.json").stat().st_size//1024, "KB")
@@ -1619,6 +1693,7 @@ summary = {
   "abuse_roc_auc": trust_metrics["roc_auc"],
   "abuse_recall_at_1pct_fpr": trust_metrics["recall_at_1pct_fpr"]["recall"],
   "abuse_rule_baseline_f1": trust_metrics["rule_baseline_f1"],
+  "pct_dim_photos": round(float((df["img_bright"] < 0.33).mean()), 4),
   "cost_per_1000_users_rm": cost["total"],
   "funds_per_1000_users_rm": round(funds, 2),
 }

@@ -1,93 +1,100 @@
-"""Fill the writeup placeholders with the real numbers from the artefacts.
+"""Fill the writeup placeholders with the real numbers from the notebook run.
 
-    python scripts/fill_writeup.py writeup/furfund_writeup.md artifacts app/data/meta.json
+The notebook exports `summary.json` (and `meta.json`) next to the artefacts;
+this script turns those into the final writeup markdown.
+
+    python scripts/fill_writeup.py --summary artifacts/summary.json \
+        --meta app/data/meta.json --out writeup/furfund_writeup.filled.md
 """
 from __future__ import annotations
 
+import argparse
 import json
 import re
-import sys
 from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
 
 
 def main():
-    tpl = Path(sys.argv[1] if len(sys.argv) > 1 else "writeup/furfund_writeup.md")
-    art = Path(sys.argv[2] if len(sys.argv) > 2 else "artifacts")
-    meta = json.load(open(sys.argv[3] if len(sys.argv) > 3 else "app/data/meta.json", encoding="utf-8"))
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--summary", default=str(ROOT / "artifacts" / "summary.json"))
+    ap.add_argument("--meta", default=str(ROOT / "app" / "data" / "meta.json"))
+    ap.add_argument("--template", default=str(ROOT / "writeup" / "furfund_writeup.md"))
+    ap.add_argument("--out", default=str(ROOT / "writeup" / "furfund_writeup.filled.md"))
+    ap.add_argument("--app-url", default="")
+    ap.add_argument("--notebook-url", default="https://www.kaggle.com/code/monyzliang/furfund-analysis")
+    ap.add_argument("--github-url", default="https://github.com/moyushion/furfund")
+    args = ap.parse_args()
 
-    metrics = json.load(open(art / "model_metrics.json", encoding="utf-8"))
-    trust = json.load(open(art / "trust_eval.json", encoding="utf-8"))
-    image = {}
-    if (art / "image_metrics.json").exists():
-        image = json.load(open(art / "image_metrics.json", encoding="utf-8"))
-
-    m1 = metrics["m1_catboost_binary"]
-    m1b = metrics["m1b_catboost_5class"]
-    m2 = metrics["m2_fee_regression"]
-    m3 = metrics["m3_segment_personalisation"]
-    tr = trust["oof_metrics"]
+    summary = json.load(open(args.summary, encoding="utf-8"))
+    meta = json.load(open(args.meta, encoding="utf-8"))
     cost = meta["cost"]
     alloc = meta["allocation"]
     funnel = meta["funnel"]
+    funds = meta["funds_per_1000"]
+    m = summary
 
     vals = {
-        "APP_URL": meta.get("app_url", "https://example.com"),
-        "NOTEBOOK_URL": meta.get("notebook_url", "https://kaggle.com/"),
-        "GITHUB_URL": meta.get("github_url", "https://github.com/"),
-        "WRITEUP_URL": meta.get("writeup_url", ""),
-        "VIDEO_URL": meta.get("video_url", ""),
-        "N_TRAIN": f"{meta['stats']['n_train']:,}",
-        "N_FEATURES": str(meta["stats"]["n_features"]),
-        "ACC_5CLASS": f"{m1b['accuracy']*100:.1f}",
-        "ACC_MAJORITY": f"{metrics['baseline_majority']['accuracy']*100:.1f}",
-        "ACC_LR": f"{metrics.get('baseline_logreg',{}).get('accuracy',0)*100:.1f}",
-        "AUC_READY": f"{m1['roc_auc']:.3f}",
-        "AUC_IMG": f"{image.get('image_cnn',{}).get('roc_auc',0):.3f}" if image.get("image_cnn") else "n/a",
-        "PCT_DIM": "—",
-        "MAE_FEE": f"{m2['mae_rm']:.0f}",
-        "MAE_BASE": f"{m2['baseline_mae_rm']:.0f}",
-        "PREC_SEG": f"{m3['segment_precision_at_10']*100:.1f}",
-        "PREC_GLOBAL": f"{m3['global_precision_at_10']*100:.1f}",
+        "APP_URL": args.app_url,
+        "NOTEBOOK_URL": args.notebook_url,
+        "GITHUB_URL": args.github_url,
+        "N_TRAIN": f"{m.get('n_animals', 0):,}",
+        "N_FEATURES": str(meta["stats"].get("n_features", 0)),
+        "ACC_5CLASS": f"{(m.get('catboost_5class_acc') or 0)*100:.1f}",
+        "ACC_MAJORITY": f"{(m.get('majority_baseline_acc') or 0)*100:.1f}",
+        "ACC_LR": f"{(m.get('logreg_acc') or 0)*100:.1f}",
+        "AUC_READY": f"{(m.get('readiness_auc_metadata') or 0):.3f}",
+        "AUC_READY_PHOTO": f"{(m.get('readiness_auc_photo_stats') or 0):.3f}",
+        "AUC_IMG": (f"{(m.get('image_cnn_auc') or m.get('image_probe_auc')):.3f}" if (m.get('image_cnn_auc') or m.get('image_probe_auc')) else "n/a (no photo model in this run)"),
+        "MAE_FEE": f"{m.get('fee_mae_rm', 0):.2f}",
+        "MAE_BASE": f"{m.get('fee_baseline_mae_rm', 0):.0f}",
+        "PREC_SEG": f"{(m.get('segment_hit_rate@10') or 0)*100:.1f}",
+        "PREC_GLOBAL": f"{(m.get('global_segment_hit_rate@10') or 0)*100:.1f}",
+        "FAST_TOP10_GLOBAL": f"{(m.get('fast_adoption_rate_in_top10_global') or 0)*100:.1f}",
+        "FAST_TOP10_SEG": f"{(m.get('fast_adoption_rate_in_top10_segment') or 0)*100:.1f}",
+        "PCT_DIM": f"{(m.get('pct_dim_photos') or 0)*100:.0f}",
         "TRUST_FEATURES": str(meta["trust"]["n_features"]),
-        "TRUST_RECALL": f"{tr['recall_at_1pct_fpr']['recall']*100:.0f}",
-        "TRUST_RULE_F1": f"{trust['rule_baseline']['f1']:.2f}",
+        "TRUST_RECALL": f"{(m.get('abuse_recall_at_1pct_fpr') or 0)*100:.0f}",
+        "TRUST_AUC": f"{(m.get('abuse_roc_auc') or 0):.3f}",
+        "TRUST_RULE_F1": f"{(m.get('abuse_rule_baseline_f1') or 0):.2f}",
         "C_HOST": f"{cost['hosting']:.2f}",
         "C_API": f"{cost['api']:.2f}",
         "C_DB": f"{cost['db']:.2f}",
         "C_INFER": f"{cost['inference']:.2f}",
-        "C_PAY": f"{cost['payment']:.2f}",
+        "C_PAY": f"{cost.get('payment_on_funds', 0):.2f}",
         "C_TOTAL": f"{cost['total']:.2f}",
-        "FUNDS": f"{meta['funds_per_1000']:.0f}",
+        "FUNDS": f"{funds:.0f}",
         "F_VIEW": f"{funnel['view_rate']*100:.0f}",
         "F_START": f"{funnel['start_rate']*100:.1f}",
         "F_PAY": f"{funnel['pay_rate']*100:.0f}",
         "F_GIFT": f"{funnel['avg_gift']:.2f}",
-        "RATIO": f"{meta['funds_per_1000']/max(cost['total'],0.01):.0f}",
+        "RATIO": f"{funds/max(cost['total'],0.01):.0f}",
         "PCT_CARE": str(alloc["pet_care"]),
         "PCT_OPS": str(alloc["shelter_ops"]),
         "PCT_PLATFORM": str(alloc["platform_fee"]),
     }
 
-    txt = tpl.read_text(encoding="utf-8")
+    tpl = Path(args.template).read_text(encoding="utf-8")
     missing = []
 
-    def repl(m):
-        key = m.group(1)
-        if key in vals:
-            return vals[key]
-        missing.append(key)
-        return m.group(0)
+    def repl(mo):
+        k = mo.group(1)
+        if k in vals:
+            return vals[k]
+        missing.append(k)
+        return mo.group(0)
 
-    out = re.sub(r"\{\{(\w+)\}\}", repl, txt)
+    out = re.sub(r"\{\{(\w+)\}\}", repl, tpl)
+    Path(args.out).write_text(out, encoding="utf-8")
     if missing:
-        print("UNFILLED:", sorted(set(missing)))
-    tpl.with_suffix(".filled.md").write_text(out, encoding="utf-8")
-    words = len(re.sub(r"[#*`|>\-]", " ", out).split())
-    print(f"wrote {tpl.with_suffix('.filled.md')} (~{words} words including the draft header)")
-    print("--- key numbers ---")
-    for k in ["ACC_5CLASS", "ACC_MAJORITY", "AUC_READY", "AUC_IMG", "MAE_FEE", "PREC_SEG",
-              "PREC_GLOBAL", "TRUST_RECALL", "C_TOTAL", "FUNDS", "RATIO"]:
-        print(f"  {k:14s} {vals[k]}")
+        print("UNFILLED placeholders:", sorted(set(missing)))
+    body = out.split("---", 2)[-1]
+    print(f"wrote {args.out}")
+    print(f"word count (body only): {len(body.split())}")
+    print("--- numbers used ---")
+    for k, v in vals.items():
+        print(f"  {k:18s} {v}")
 
 
 if __name__ == "__main__":
