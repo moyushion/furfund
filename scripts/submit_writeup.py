@@ -61,60 +61,115 @@ def dismiss_banner(page):
             pass
 
 
+def page_state(page) -> dict:
+    """What the page says about the session.
+
+    Kaggle's header renders "Login" and "Sign Up" as links to
+    /account/login and /account/signup, so a bare "is there a link under
+    /account/?" test says yes on a signed-out page. The sign-in links are
+    the thing to look for: if one of them is on screen, nobody is signed in.
+    """
+    try:
+        return page.evaluate(
+            """() => {
+                const body = (document.body.innerText || '').toLowerCase();
+                const onAuthPage =
+                    /sign in with (google|email|facebook|yahoo|apple)/.test(body)
+                    || /\\/account\\/login|\\/signin|\\/login/.test(location.pathname);
+                const loginLink = Array.from(document.querySelectorAll(
+                    'a[href*="/account/login"], a[href*="/account/signup"]'))
+                    .some(e => e.offsetParent !== null);
+                const accountWidget = !!document.querySelector(
+                    '[data-testid="header-avatar"], [data-testid="header-username"], '
+                    + 'a[href*="/settings"], a[href*="/account/"]:not([href*="/login"])'
+                    + ':not([href*="/signup"]), img[alt*="avatar" i]');
+                return {user: accountWidget && !loginLink, loginLink, onAuthPage};
+            }"""
+        )
+    except Exception:
+        return {}
+
+
 def wait_for_login(page):
     """Poll until the page shows a signed-in user, so no Enter key is needed."""
     log("\n>>> 浏览器已打开 Kaggle Writeup 页面。请在窗口里完成登录（必要时输入验证码）。")
     log(">>> 我会自动检测登录状态，无需回车。\n")
     deadline = time.time() + 900
+    last_nudge = 0.0
     while time.time() < deadline:
-        try:
-            state = page.evaluate(
-                """() => {
-                    const a = document.querySelector('a[href*="/account/"], a[href*="/settings"], '
-                        + '[data-testid="header-avatar"]');
-                    const signIn = Array.from(document.querySelectorAll('a,button'))
-                        .filter(e => /^(sign in|log in|register)$/i.test((e.textContent||'').trim()))
-                        .filter(e => e.offsetParent !== null);
-                    return {user: !!a, signInVisible: signIn.length > 0};
-                }"""
-            )
-        except Exception:
-            time.sleep(3)
-            continue
-        if state.get("user") or not state.get("signInVisible"):
+        state = page_state(page)
+        if state.get("user"):
             log("  >>> 已检测到登录状态。")
             return True
+        if (state.get("onAuthPage") or state.get("loginLink")) and \
+                time.time() - last_nudge > 30:
+            log("  >>> 页面显示未登录，请点右上角 Login 并完成登录。")
+            last_nudge = time.time()
         time.sleep(4)
     log("  !!! 等待登录超时。")
     return False
 
 
-def join_hackathon(page) -> bool:
-    """Accept the competition rules so a Writeup can be created."""
+def has_join_button(page) -> bool:
+    try:
+        btn = page.get_by_text("Join Hackathon", exact=False).first
+        return bool(btn.count() and btn.is_visible())
+    except Exception:
+        return False
+
+
+def join_hackathon(page) -> str:
+    """Accept the competition rules so a Writeup can be created.
+
+    Returns "joined", "need_login" or "skipped".
+    """
     log("\n>>> checking whether the account has joined the hackathon ...")
     try:
         btn = page.get_by_text("Join Hackathon", exact=False).first
-        if btn.count() and btn.is_visible():
-            log("  not joined yet -> clicking 'Join Hackathon'")
-            btn.click(timeout=6000)
-            page.wait_for_timeout(3500)
-            # the rules dialog usually has checkboxes and an accept button
-            for label in ("I agree", "Accept", "Agree", "Join", "Accept Rules", "Submit"):
-                try:
-                    el = page.get_by_text(label, exact=False).first
-                    if el.count() and el.is_visible():
-                        el.click(timeout=4000)
-                        log(f"  clicked '{label}'")
-                        page.wait_for_timeout(3000)
-                        break
-                except Exception:
-                    pass
-            page.wait_for_timeout(2500)
-            return True
-        log("  already joined.")
+        if not (btn.count() and btn.is_visible()):
+            log("  already joined.")
+            return "joined"
+
+        log("  not joined yet -> clicking 'Join Hackathon'")
+        btn.click(timeout=6000)
+        page.wait_for_timeout(5000)
+
+        if page_state(page).get("onAuthPage"):
+            log("  -> landed on the sign-in page; a live session is required")
+            return "need_login"
+
+        # the rules dialog has a checkbox and an accept button
+        try:
+            boxes = page.locator(
+                "div[role=dialog] input[type=checkbox], mat-checkbox, [role=checkbox]")
+            for i in range(min(boxes.count(), 4)):
+                box = boxes.nth(i)
+                if not box.is_visible():
+                    continue
+                if box.get_attribute("aria-checked") == "true" or \
+                        box.get_attribute("checked") is not None:
+                    continue
+                box.click(timeout=3000)
+                log("  ticked a rules checkbox")
+                page.wait_for_timeout(800)
+        except Exception as e:
+            log(f"  checkbox step: {type(e).__name__}")
+
+        for label in ("I agree", "Accept", "Agree", "Accept Rules",
+                      "Join Hackathon", "Join", "Submit"):
+            try:
+                el = page.get_by_text(label, exact=False).first
+                if el.count() and el.is_visible():
+                    el.click(timeout=4000)
+                    log(f"  clicked '{label}'")
+                    page.wait_for_timeout(3500)
+                    break
+            except Exception:
+                pass
+        return "joined"
     except Exception as e:
         log(f"  join step skipped: {type(e).__name__}: {e}")
-    return False
+    return "skipped"
 
 
 def describe_editor(page):
@@ -199,14 +254,37 @@ def main():
         page.wait_for_timeout(7000)
         dismiss_banner(page)
 
-        if not wait_for_login(page):
-            ctx.close()
-            return 2
+        # Joining the hackathon needs a live session: clicking "Join
+        # Hackathon" while signed out just bounces to the sign-in page. So
+        # check the session before every step instead of once at the start.
+        for attempt in range(1, 5):
+            if not page.url.startswith(WRITEUPS):
+                page.goto(WRITEUPS, wait_until="commit", timeout=90000)
+                page.wait_for_timeout(6000)
+                dismiss_banner(page)
 
-        page.wait_for_timeout(3000)
-        join_hackathon(page)
-        page.reload(wait_until="domcontentloaded")
-        page.wait_for_timeout(4000)
+            if not wait_for_login(page):
+                ctx.close()
+                return 2
+
+            page.wait_for_timeout(2000)
+            log(f"\n>>> checking whether the account has joined the hackathon "
+                f"(attempt {attempt}) ...")
+            if not has_join_button(page):
+                log("  already joined.")
+                break
+
+            result = join_hackathon(page)
+            if result == "need_login":
+                log("  >>> Join Hackathon 需要登录：请在浏览器窗口里登录"
+                    "（点右上角 Login），登录后我会自动继续。")
+                page.wait_for_timeout(3000)
+                continue
+
+            page.reload(wait_until="domcontentloaded")
+            page.wait_for_timeout(5000)
+            if page_state(page).get("onAuthPage"):
+                log("  >>> 跳到了登录页：请在浏览器窗口里登录，登录后我会自动继续。")
 
         # open the editor
         log("\n>>> opening the Writeup editor ...")
@@ -226,6 +304,10 @@ def main():
             log("  !! could not find the 'New Writeup' button -- the page may still "
                 "be asking to join the hackathon. Screenshot saved.")
             page.screenshot(path=str(SHOTS / "writeup_no_editor.png"))
+            log(f"  page url: {page.url}")
+            log("  visible buttons: "
+                + json.dumps(describe_editor(page).get("buttons", []),
+                             ensure_ascii=False)[:800])
             ctx.close()
             return 3
 
