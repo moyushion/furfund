@@ -120,6 +120,17 @@ python src/build_artifacts.py --data /path/to/work --artifacts artifacts --app a
 Seeds are fixed (`SEED = 20261217`); every reported number comes from
 out-of-fold predictions.
 
+### Checking the notebook without waiting for Kaggle
+
+```bash
+python scripts/test_notebook_locally.py notebooks/furfund_analysis.ipynb
+```
+
+It reports names that are used but never defined or imported, parses every
+cell, and runs the abuse-model generator and feature extraction over 2,300
+synthetic accounts. A missing import or an empty-list access shows up in a
+second instead of after a half-hour Kaggle run.
+
 ## The four models
 
 | model | task | what the product does with it |
