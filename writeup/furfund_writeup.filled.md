@@ -11,7 +11,7 @@
 Live demo: https://furfund-petfinder.app.workbuddy.host/?sharecode=TLXGEQJSQI · Notebook: https://www.kaggle.com/code/monyzliang/furfund-analysis · Code: https://github.com/moyushion/furfund
 
 **Attachments.** Media Gallery: cover image, ten product screenshots and a
-2:12 walkthrough video. Public Kaggle Notebook attached
+2:13 walkthrough video. Public Kaggle Notebook attached
 under *Project Files*. The demo stays online through judging.
 
 ## The system
@@ -57,20 +57,20 @@ All training used the PetFinder.my adoption dataset (14,993 animals,
 out-of-fold predictions throughout.
 
 **Adoption readiness.** CatBoost over catalogue, care and photo features.
-5-class accuracy **44.0%** against a **28.0%** majority-class
-baseline and **38.9%** for one-hot logistic regression. The binary model
-(sold within a month) reaches **0.746** ROC-AUC.
+5-class accuracy **44.2%** against a **28.0%** majority-class
+baseline and **38.5%** for one-hot logistic regression. The binary model
+(sold within a month) reaches **0.747** ROC-AUC.
 
-**Photos — an honest result.** No photo model was trained in this execution, so we make no claim about what the images alone can predict. Adding the photo
+**Photos — an honest result.** A frozen ImageNet ResNet-50 probe reaches **0.633** ROC-AUC on photos alone; end-to-end fine-tuning was not run in this execution. Adding the photo
 statistics to the metadata model did **not** move the readiness score
-(0.746 → 0.743): the catalogue already carries most of
+(0.747 → 0.745): the catalogue already carries most of
 the signal, and we would rather say so than quote a lift that is not there.
 What the photos *do* buy is actionable — brightness, sharpness and
 colourfulness tell a shelter that its listing photos are dim or soft, which is
-a free lever on response, and **3% of listings have a dim photo
+a free lever on response, and **6% of listings have a dim photo
 set**.
 
-**Value and priority.** A fee regression (CatBoost, MAE 0.53 RM against
+**Value and priority.** A fee regression (CatBoost, MAE 0.46 RM against
 36 RM for a mean-predictor) anchors the ask; a transparent care-cost
 table turns it into a monthly figure. Support priority is a **documented policy
 function** over two model outputs — the funding gap, and months-to-home from
@@ -83,8 +83,8 @@ about a *kind* of animal, so we tested a segment prior (species × size × age
 band) against the plain global ranking, out of fold. It did not work: the
 share of the top 10 matching the donor's own segment moved from
 **3.1%** to **3.3%** — inside the noise — while the share
-that was actually *quick to adopt* fell from **14.1%** to
-**8.8%**. Personalising made the list worse on both counts, so
+that was actually *quick to adopt* fell from **18.8%** to
+**10.2%**. Personalising made the list worse on both counts, so
 **the segment prior is not in the shipped system**. (A segment prior is constant
 inside a segment, so precision@10 *within* one is meaningless; the notebook
 measures the cross-segment effect and shows the sweep.)
@@ -92,7 +92,7 @@ measures the cross-segment effect and shows the sweep.)
 **Abuse detection.** A public leaderboard invites point-farming. A LightGBM
 model over 25 behavioural signals catches **94%**
 of attacks at a 1% false-positive rate, against a hand-written rule baseline at
-0.73 F1. There is no donation telemetry in the competition data, so
+0.80 F1. There is no donation telemetry in the competition data, so
 the model is fitted against a **documented synthetic generator**: five attack
 families (burst clickers, sockpuppet clusters, round-number spammers,
 micro-donation farmers, low-and-slow bots) plus six *legitimate* profiles a

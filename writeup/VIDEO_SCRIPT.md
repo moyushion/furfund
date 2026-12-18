@@ -1,6 +1,6 @@
 # Demo video — shot list, voiceover and upload notes
 
-**File to upload:** `demo/furfund_demo.mp4` (H.264, 1440×810, **2:12**, captions burned in)
+**File to upload:** `demo/furfund_demo.mp4` (H.264, 1440×810, **2:13**, captions burned in)
 
 The recording is automated (`scripts/record_demo.py`): Playwright drives the real
 deployed app in Edge, walks the whole sponsor flow, and burns an on-screen
