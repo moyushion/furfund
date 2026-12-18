@@ -651,9 +651,14 @@ import torch, torchvision
 from torch.utils.data import Dataset, DataLoader
 from torch import nn
 
-RUN_CNN = True
+# The fine-tune is the longest part of this notebook. EPOCHS_FAST is used when
+# the environment variable FURFUND_FAST=1 is set (or the notebook is re-run
+# with a short budget); the frozen-backbone probe below still runs either way,
+# so the notebook always reports a photo-model number.
+FAST = os.environ.get("FURFUND_FAST", "").strip() not in ("", "0", "false", "False")
+RUN_CNN = not FAST
 IMG_SIZE = 160
-EPOCHS = 4
+EPOCHS = 2 if FAST else 4
 BATCH = 64
 device = "cuda" if torch.cuda.is_available() else "cpu"
 print("device:", device, "| torch", torch.__version__)
