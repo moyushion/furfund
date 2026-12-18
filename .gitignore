@@ -1,8 +1,11 @@
 # ---- local helpers that contain credentials or scratch state ----------------
 ssh.py          # contains the SSH password for the GPU box - never publish
 kag.py          # local Kaggle API helper
-app.js
-projects.html
+# root-only: the downloaded Kaggle frontend bundle. Without the leading
+# slash this pattern also matched app/js/app.js -- the application's own
+# main script -- which silently left it out of the published repository.
+/app.js
+/projects.html
 petfinder-adoption-prediction/
 
 # ---- local work (root level only -- app/data must stay tracked) -------------
