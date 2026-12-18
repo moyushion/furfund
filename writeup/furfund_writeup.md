@@ -7,7 +7,7 @@ by `scripts/fill_writeup.py`.
 
 ## Every rescue animal needs an advocate. We price the ask.
 
-**The problem.** PetFinder.my has 230,000 animals listed and 89,000 adoptions, but a "Donate Now" button does not make anyone give. Shelters need to decide *which animal to push*, *how much to ask for*, and *where each ringgit goes furthest*. None of that needs a chatbot — it needs a number they can trust.
+**The problem.** PetFinder.my has 230,000 animals listed and 89,000 adoptions, but a "Donate Now" button does not make anyone give. Shelters need to decide *which animal to push*, *how much to ask for*, and *where each ringgit goes furthest*. That needs a number they can trust, not a chatbot.
 
 **FurFund** is a digital fundraising system that turns the PetFinder.my adoption record into three decisions a shelter can act on today:
 
@@ -17,6 +17,10 @@ by `scripts/fill_writeup.py`.
 
 Live demo: {{APP_URL}} · Notebook: {{NOTEBOOK_URL}} · Code: {{GITHUB_URL}}
 
+**Attachments.** Media Gallery: cover image, ten product screenshots and a
+{{VIDEO_MINUTES}}-minute walkthrough video. Public Kaggle Notebook attached
+under *Project Files*. The live demo stays online through judging.
+
 ## The system
 
 A supporter opens any animal's page and sees its readiness score with the
@@ -25,9 +29,11 @@ monthly care cost, the remaining funding gap, and a suggested gift sized to
 that gap — "RM 25 ≈ 11 days of food". They pick a tier, check out, and get a
 receipt showing exactly where the money went.
 
-A shelter gets Shelter Pro (RM 39/month): a budget-deployment table that ranks
-its animals by support priority, a CSV export for its board, and a verified
-supporter list it owns.
+A shelter gets Shelter Pro (RM 39/month): a budget-deployment table ranking its
+animals by support priority, a CSV export for its board, and a verified
+supporter list it owns. A brand gets a screen where it names a care item and a
+monthly budget, and the model returns the animals where that money reaches
+furthest.
 
 ## Who pays, and how money reaches them
 
@@ -42,11 +48,11 @@ supporter list it owns.
 no money moves, no payment API is called. Three hooks are exercised in the
 demo, and each one stops at the same line:
 
-| hook | what it simulates | where it stops |
+| hook | simulates | stops at |
 |---|---|---|
-| Supporter checkout | a one-off or monthly gift against one named animal, with the money split on the receipt | no card, no charge, no transfer |
-| Shelter Pro subscription | a RM 39/month organisational plan, shown with a simulated activation | no subscription is started |
-| Brand campaign | a fixed monthly amount against a named campaign, shown as a placeholder card | no sponsor is contacted |
+| Supporter checkout | a one-off or monthly gift against one named animal | no card, no charge |
+| Shelter Pro | a RM 39/month organisational plan | no subscription starts |
+| Brand campaign | a fixed monthly amount for a care item | no sponsor is contacted |
 
 The split is the rule production would apply and it is printed on every
 receipt: **{{PCT_CARE}}% to the animal's care, {{PCT_OPS}}% to shelter
@@ -84,53 +90,48 @@ set**.
 table turns it into a monthly figure. Support priority is a **documented policy
 function** over two model outputs — the funding gap, and months-to-home from
 the readiness model — with the weights stated in the notebook. We label it a
-policy choice, not a learned parameter. (The fee turns out to be very close to
-a per-breed price list, so that model is a near-lookup: we use it as a sanity
-anchor on the ask, not as a discovery.)
+policy choice, not a learned parameter. (The fee is nearly a per-breed price
+list, so that model is a near-lookup — an anchor on the ask, not a discovery.)
 
 **Segment personalisation — a negative result we did not ship.** Donors care
 about a *kind* of animal, so we tested a segment prior (species × size × age
 band) against the plain global ranking, out of fold. It did not work: the
-share of the top 10 that matched the donor's own segment moved from
+share of the top 10 matching the donor's own segment moved from
 **{{PREC_GLOBAL}}%** to **{{PREC_SEG}}%** — inside the noise — while the share
-of the top 10 that was actually *quick to adopt* fell from
-**{{FAST_TOP10_GLOBAL}}%** to **{{FAST_TOP10_SEG}}%**. Personalising the rank
-made the list worse on both counts, so **the segment prior is not in the
-shipped system**. (One subtlety worth stating: a segment prior is constant
-inside a segment, so it cannot reorder a segment — it can only move whole
-segments up the list. Measuring precision@10 *within* a segment would
-therefore have returned a meaningless zero; the notebook measures the
-cross-segment effect instead.)
+that was actually *quick to adopt* fell from **{{FAST_TOP10_GLOBAL}}%** to
+**{{FAST_TOP10_SEG}}%**. Personalising made the list worse on both counts, so
+**the segment prior is not in the shipped system**. (Measuring this correctly
+matters: a segment prior is constant inside a segment, so precision@10
+*within* a segment is meaningless. The notebook measures the cross-segment
+effect and shows the sweep.)
 
 **Abuse detection.** A public leaderboard invites point-farming. A LightGBM
 model over {{TRUST_FEATURES}} behavioural signals catches **{{TRUST_RECALL}}%**
 of attacks at a 1% false-positive rate, against a hand-written rule baseline at
-{{TRUST_RULE_F1}} F1. Because there is no donation telemetry in the competition
-data, the model is fitted against a **documented synthetic generator** of five
-attack families — burst clickers, sockpuppet clusters, round-number spammers,
-micro-donation farmers, low-and-slow bots — plus six *legitimate* profiles
-that a naive filter bans by mistake: volunteers, regular givers, shared-household
-IPs, shelter admin bulk accounts and NAT users. Validation is grouped by attack
-cluster, so every fold faces campaigns it has never seen. The same tree model
-runs **in the browser**, so screening a supporter costs nothing.
+{{TRUST_RULE_F1}} F1. There is no donation telemetry in the competition data, so
+the model is fitted against a **documented synthetic generator**: five attack
+families (burst clickers, sockpuppet clusters, round-number spammers,
+micro-donation farmers, low-and-slow bots) plus six *legitimate* profiles a
+naive filter bans by mistake (volunteers, regular givers, shared-household IPs,
+shelter admin bulk accounts, NAT users). Validation is grouped by attack
+cluster, so every fold faces campaigns it has never seen. The same tree runs
+**in the browser**, so screening a supporter costs nothing.
 
 ## Honest errors and limits
 
 - Classes 3 and 4 ("not yet adopted") are nearly indistinguishable; the 5-class
-  task is reported as a benchmark, and decisions are made on the binary target.
+  task is a benchmark, and decisions are made on the binary target.
 - Long-tail breeds (under ~40 animals) cannot be learned from the catalogue;
-  the app flags low-confidence listings for a human.
-- The adoption-speed labels carry shelter-level noise, and some photos do not
-  show the listed animal. This is irreducible from this data.
-- The abuse model is fitted on synthetic traffic. It must be re-fitted on live
-  telemetry; the feature pipeline and the operating point carry over unchanged.
-- **The conversion funnel is assumed, not measured.** Every RM in the numbers
-  below inherits that uncertainty, so the plan is sized against the pessimistic
-  end of the intervals.
+  the app flags low-confidence listings for a human. Labels also carry
+  shelter-level noise, and some photos do not show the listed animal.
+- The abuse model is fitted on synthetic traffic and must be re-fitted on live
+  telemetry; the feature pipeline and operating point carry over unchanged.
+- **The conversion funnel is assumed, not measured.** Every RM below inherits
+  that uncertainty, so the plan is sized against the pessimistic end.
 - **Segment personalisation did not survive its own test** and was dropped.
-- The care-cost model is a stated cost table, not a learned model, and the fee
-  model is only a weak proxy for the same thing. Both are cross-checked; neither
-  is presented as ground truth.
+- The care-cost model is a stated cost table, not a learned one, and the fee
+  model is a weak proxy for the same thing. Both are cross-checked; neither is
+  ground truth.
 
 ## Operating cost, and what it raises
 
@@ -152,15 +153,14 @@ is computed offline and shipped as static JSON; the abuse model is evaluated in
 the browser. There is no API call in the sponsor path.
 
 Expected funds raised per 1,000 active users per month: **RM {{FUNDS}}**, from
-a {{F_VIEW}}% page-view rate, a {{F_START}}% sponsorship-start rate, a
-{{F_PAY}}% payment completion rate and a RM {{F_GIFT}} average gift — roughly
-**{{RATIO}}:1** more money moved than cost spent, on assumptions stated above
-rather than measured.
+a {{F_VIEW}}% view rate, {{F_START}}% start rate, {{F_PAY}}% payment
+completion and a RM {{F_GIFT}} average gift — roughly **{{RATIO}}:1** more money moved
+than cost spent, on the assumptions stated above rather than measured ones.
 
 ## Why it is worth building
 
-Every model output answers a question a shelter already asks badly. The
+Every model output answers a question a shelter already asks badly, and the
 system costs almost nothing to run because nothing is computed while anyone is
-looking at it. And the split, the receipt and the trust screen exist so that a
-supporter can see exactly what their money did — which is the only reason a
-"Donate Now" button starts working.
+looking at it. The split, the receipt and the trust screen let a supporter see
+exactly what their money did — the only reason a "Donate Now" button starts
+working.

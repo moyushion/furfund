@@ -87,6 +87,7 @@ def main():
         "F_PAY": f"{funnel['pay_rate']*100:.0f}",
         "F_GIFT": f"{funnel['avg_gift']:.2f}",
         "RATIO": f"{funds/max(cost['total'],0.01):.0f}",
+        "VIDEO_MINUTES": "1:54",
         "PCT_CARE": str(alloc["pet_care"]),
         "PCT_OPS": str(alloc["shelter_ops"]),
         "PCT_PLATFORM": str(alloc["platform_fee"]),
