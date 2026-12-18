@@ -416,6 +416,8 @@ from sklearn.linear_model import LogisticRegression
 from sklearn.compose import ColumnTransformer
 from sklearn.preprocessing import OneHotEncoder
 from sklearn.impute import SimpleImputer
+from sklearn.metrics import (roc_auc_score, average_precision_score, log_loss,
+                             mean_absolute_error, mean_squared_error, r2_score)
 from sklearn.pipeline import make_pipeline
 from sklearn.metrics import (accuracy_score, f1_score, log_loss, roc_auc_score,
                              average_precision_score, confusion_matrix)
