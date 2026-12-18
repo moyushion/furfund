@@ -21,7 +21,8 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--archive", required=True)
+    ap.add_argument("--archive", default="", help="tarball with the photos")
+    ap.add_argument("--src", default="", help="folder holding the exported .webp files")
     ap.add_argument("--app", default=str(ROOT / "app"))
     ap.add_argument("--dry-run", action="store_true")
     args = ap.parse_args()
@@ -34,26 +35,45 @@ def main() -> int:
     pets = json.loads(pets_path.read_text(encoding="utf-8"))["pets"]
     by_id = {p["id"]: p for p in pets}
 
-    with tarfile.open(args.archive, "r:gz") as tf:
-        members = [m for m in tf.getmembers() if m.isfile()]
-        map_member = next((m for m in members if m.name.endswith("photo_map.json")), None)
-        if map_member is None:
-            print("!! the archive has no photo_map.json")
-            return 1
-        f = tf.extractfile(map_member)
-        photo_map = json.loads(f.read().decode("utf-8"))
+    photo_map = {}
+    webps: list[str] = []
 
-        webps = [m for m in members if m.name.endswith(".webp")]
+    if args.archive:
+        with tarfile.open(args.archive, "r:gz") as tf:
+            members = [m for m in tf.getmembers() if m.isfile()]
+            map_member = next((m for m in members if m.name.endswith("photo_map.json")), None)
+            if map_member is None:
+                print("!! the archive has no photo_map.json")
+                return 1
+            f = tf.extractfile(map_member)
+            photo_map = json.loads(f.read().decode("utf-8"))
+            webps = [Path(m.name).name for m in members if m.name.endswith(".webp")]
+            if not args.dry_run:
+                for m in members:
+                    if not m.name.endswith(".webp"):
+                        continue
+                    target = img_dir / Path(m.name).name
+                    if target.exists():
+                        continue
+                    src = tf.extractfile(m)
+                    if src is None:
+                        continue
+                    with open(target, "wb") as out:
+                        shutil.copyfileobj(src, out)
+    else:
+        src_dir = Path(args.src)
+        map_file = src_dir / "photo_map.json"
+        if not map_file.exists():
+            print(f"!! no photo_map.json in {src_dir}")
+            return 1
+        photo_map = json.loads(map_file.read_text(encoding="utf-8"))
+        webps = [p.name for p in src_dir.glob("*.webp")]
         if not args.dry_run:
-            for m in webps:
-                target = img_dir / Path(m.name).name
+            for name in webps:
+                target = img_dir / name
                 if target.exists():
                     continue
-                src = tf.extractfile(m)
-                if src is None:
-                    continue
-                with open(target, "wb") as out:
-                    shutil.copyfileobj(src, out)
+                shutil.copy2(src_dir / name, target)
 
     if not args.dry_run:
         for pid, names in photo_map.items():
