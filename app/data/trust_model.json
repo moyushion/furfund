@@ -1,0 +1,1 @@
+{"feature_names": ["n_events", "n_donations", "events_per_hour", "frac_donate_without_view", "max_events_per_minute", "frac_round_amount", "max_accounts_per_ip", "views_per_donation", "amount_cv"], "boost_from_average": 0.0, "trees": [{"f": 0, "t": 0.0, "dl": true, "l": {"v": -1.5}, "r": {"v": 1.8}}]}

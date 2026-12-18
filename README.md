@@ -1,0 +1,113 @@
+# FurFund — PetFinder.my "AI Fur Good" hackathon entry
+
+**Every rescue animal needs an advocate. We price the ask.**
+
+FurFund is a working digital fundraising system for animal rescues. It turns the
+PetFinder.my adoption dataset into three decisions a shelter can act on:
+
+1. **Adoption readiness** — will this animal find a home quickly?
+2. **A priced ask** — what should a supporter be asked for, and what does it buy?
+3. **Where money goes furthest** — a support-priority ranking of a shelter's animals.
+
+And it protects the public leaderboard that makes community fundraising work,
+with an abuse model that runs entirely in the browser.
+
+---
+
+## Quick links
+
+| | |
+|---|---|
+| Live demo | <!-- APP_URL --> |
+| Kaggle notebook (analysis + models) | <!-- NOTEBOOK_URL --> |
+| Kaggle writeup | <!-- WRITEUP_URL --> |
+| Demo video (≤3 min) | <!-- VIDEO_URL --> |
+
+---
+
+## What is in here
+
+```
+app/                     the product — static HTML/CSS/JS, no build step
+  index.html             app shell
+  css/app.css            design tokens, light + dark themes
+  js/trust.js            in-browser evaluation of the abuse model (LightGBM tree dump)
+  js/data.js             artefact loading + formatting
+  js/app.js              router and views (browse, pet detail, leaderboard,
+                         Shelter Pro, impact & cost, my sponsorships, checkout)
+  data/                  pre-computed artefacts (pets.json, meta.json,
+                         leaderboard.json, trust_model.json)
+  img/                   resized pet photos
+src/
+  common.py              paths, constants, allocation split
+  data_prep.py           feature engineering + photo statistics
+  train_tabular.py       M1 readiness · M1b 5-class benchmark · M2 fee · M3 segments
+  train_image.py         frozen-backbone probe + fine-tuned CNN (GPU)
+  train_trust.py         abuse model: generator, features, LightGBM, evaluation
+  trust_model.py         synthetic traffic generator + feature extraction
+  build_artifacts.py     produces everything the app ships
+notebooks/
+  furfund_analysis.ipynb the public Kaggle notebook (end-to-end, reproducible)
+scripts/
+  make_notebook.py       regenerates the notebook
+  run_pipeline.sh        end-to-end training pipeline
+  record_demo.py         Playwright demo recorder
+writeup/
+  furfund_writeup.md     the writeup source
+```
+
+## Reproducing the models
+
+```bash
+# 1. data
+python src/data_prep.py --data /path/to/competition/data --out /path/to/work
+
+# 2. abuse model (CPU, ~2 min)
+python src/train_trust.py --out artifacts
+
+# 3. tabular models (CPU, ~10 min)
+python src/train_tabular.py --data /path/to/work --out artifacts
+
+# 4. image models (GPU, ~40 min)
+python src/train_image.py --data /path/to/work --out artifacts --mode both
+
+# 5. re-run tabular with the OOF image probability stacked in
+python src/train_tabular.py --data /path/to/work --out artifacts \
+    --image-prob artifacts/image_prob.csv
+
+# 6. build the static artefacts the app ships
+python src/build_artifacts.py --data /path/to/work --artifacts artifacts --app app
+```
+
+Seeds are fixed (`SEED = 20261217`); every reported number comes from
+out-of-fold predictions.
+
+## The four models
+
+| model | task | what the product does with it |
+|---|---|---|
+| CatBoost readiness | P(adopted within a month) | ranks pets, sets months-to-home in the priority formula, and explains itself with SHAP |
+| CatBoost 5-class | adoption speed (benchmark) | comparable to the public leaderboard; reported, not used for decisions |
+| CatBoost fee regression | predicts adoption fee | anchors the sponsorship ask |
+| LightGBM abuse model | bot vs genuine supporter | screens the public leaderboard, in the browser |
+
+## Design decisions worth knowing
+
+- **Nothing is computed at request time.** Every model output is pre-computed
+  offline and shipped as static JSON; the abuse model is a tree dump evaluated
+  client-side. Inference cost is RM 0, which is most of why the operating cost
+  per 1,000 users is about RM 1.70 per month.
+- **The abuse model is fitted on synthetic traffic**, because the competition
+  ships no donation telemetry. The generator is published in the notebook, the
+  validation is grouped by attack campaign, and the legitimate grey-zone
+  profiles (volunteers, regular givers, shared-household IPs, shelter admin
+  accounts) are modelled too — because those are who a naive filter bans.
+- **Payments are simulated.** No card is charged and no payment API is called.
+- **The conversion funnel is assumed, not measured**, and the writeup sizes the
+  plan against the pessimistic end of those intervals.
+
+## License
+
+MIT for the code. The PetFinder.my adoption dataset is redistributed by
+PetFinder.my under its own terms; this repository contains only derived
+features and model artefacts.

@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>FurFund — Sponsor a rescue, fund the next month of care</title>
+<meta name="description" content="FurFund turns PetFinder.my adoption data into a transparent fundraising engine: it tells shelters which animal needs money most, tells donors exactly what their money buys, and blocks the bots that would otherwise farm the leaderboard." />
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%90%BE%3C/text%3E%3C/svg%3E" />
+<link rel="stylesheet" href="css/app.css" />
+<script async src="https://cdn.jsdelivr.net/npm/@tencent-ai/workbuddy-analytics@latest/lib/analytics.global.js"></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="topbar">
+  <div class="wrap topbar-inner">
+    <a class="brand" href="#/" aria-label="FurFund home">
+      <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true">
+        <circle cx="10" cy="9" r="4"/><circle cx="22" cy="9" r="4"/>
+        <circle cx="5.5" cy="17" r="3.4"/><circle cx="26.5" cy="17" r="3.4"/>
+        <path d="M16 13c4.4 0 8 3.4 8 7.4C24 24.2 20.6 27 16 27s-8-2.8-8-6.6C8 16.4 11.6 13 16 13z"/>
+      </svg>
+      <span class="brand-name">FurFund</span>
+      <span class="brand-tag">by PetFinder.my</span>
+    </a>
+
+    <nav class="nav" id="nav">
+      <a href="#/" data-nav="/">Home</a>
+      <a href="#/pets" data-nav="/pets">Sponsor a pet</a>
+      <a href="#/leaderboard" data-nav="/leaderboard">Community</a>
+      <a href="#/shelter" data-nav="/shelter">Shelter Pro</a>
+      <a href="#/impact" data-nav="/impact">Impact &amp; cost</a>
+      <a href="#/me" data-nav="/me">My sponsorships</a>
+    </nav>
+
+    <div class="topbar-actions">
+      <button class="icon-btn" id="theme-toggle" title="Toggle dark mode" aria-label="Toggle dark mode">
+        <svg viewBox="0 0 24 24" class="ico-sun"><circle cx="12" cy="12" r="5"/><g><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M19.1 4.9L17 7M7 17l-2.1 2.1"/></g></svg>
+        <svg viewBox="0 0 24 24" class="ico-moon"><path d="M20 14.5A8.5 8.5 0 1 1 9.5 4a7 7 0 0 0 10.5 10.5z"/></svg>
+      </button>
+      <button class="btn btn-primary btn-sm" id="header-cta">Sponsor now</button>
+    </div>
+  </div>
+</header>
+
+<main id="main">
+  <div id="view" aria-live="polite"></div>
+</main>
+
+<footer class="footer">
+  <div class="wrap footer-grid">
+    <div>
+      <div class="brand brand-footer">
+        <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true">
+          <circle cx="10" cy="9" r="4"/><circle cx="22" cy="9" r="4"/>
+          <circle cx="5.5" cy="17" r="3.4"/><circle cx="26.5" cy="17" r="3.4"/>
+          <path d="M16 13c4.4 0 8 3.4 8 7.4C24 24.2 20.6 27 16 27s-8-2.8-8-6.6C8 16.4 11.6 13 16 13z"/>
+        </svg>
+        <span class="brand-name">FurFund</span>
+      </div>
+      <p class="muted small">
+        A hackathon prototype for <b>PetFinder.my — AI Fur Good</b>. Payments are
+        <b>simulated</b>: no card is charged and no real money moves.
+        Built on the open PetFinder.my adoption dataset.
+      </p>
+    </div>
+    <div>
+      <h4>Explore</h4>
+      <a href="#/pets">Sponsor a pet</a>
+      <a href="#/leaderboard">Community leaderboard</a>
+      <a href="#/impact">Impact &amp; unit economics</a>
+      <a href="#/shelter">Shelter Pro</a>
+    </div>
+    <div>
+      <h4>How the money works</h4>
+      <p class="muted small">
+        85% of every sponsorship is earmarked for the animal's care,
+        10% keeps the shelter running, 5% covers platform running costs.
+        The split is fixed and published on every receipt.
+      </p>
+    </div>
+  </div>
+  <div class="wrap footer-bottom muted small">
+    <span>Prototype for judging purposes. Pet data from the PetFinder.my adoption dataset.</span>
+    <span id="build-stamp"></span>
+  </div>
+</footer>
+
+<!-- simulated checkout -->
+<div class="modal-root" id="checkout-root" hidden></div>
+<div class="toast-root" id="toast-root" aria-live="polite"></div>
+
+<script src="js/trust.js"></script>
+<script src="js/data.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

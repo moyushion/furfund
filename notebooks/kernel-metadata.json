@@ -1,0 +1,24 @@
+{
+  "id": "monyzliang/furfund-analysis",
+  "title": "FurFund Analysis",
+  "subtitle": "Adoption readiness, care-cost pricing and abuse detection for PetFinder.my",
+  "code_file": "furfund_analysis.ipynb",
+  "language": "python",
+  "kernel_type": "notebook",
+  "is_private": false,
+  "enable_gpu": true,
+  "enable_internet": false,
+  "keywords": [
+    "petfinder",
+    "animal-welfare",
+    "fundraising",
+    "catboost",
+    "lightgbm"
+  ],
+  "dataset_sources": [],
+  "competition_sources": [
+    "petfinder-ai-fur-good"
+  ],
+  "kernel_sources": [],
+  "notes": "End-to-end analysis and models behind FurFund. Fixed seeds, 5-fold stratified CV, out-of-fold predictions throughout."
+}

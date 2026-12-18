@@ -1,0 +1,34 @@
+# ---- local helpers that contain credentials or scratch state ----------------
+ssh.py          # contains the SSH password for the GPU box - never publish
+kag.py          # local Kaggle API helper
+app.js
+projects.html
+petfinder-adoption-prediction/
+
+# ---- local work (root level only -- app/data must stay tracked) -------------
+/data_raw/
+/data/
+/work/
+/artifacts/
+/demo/raw_video/
+/shots/
+*.part
+*.log
+
+# ---- python -----------------------------------------------------------------
+__pycache__/
+*.py[cod]
+.ipynb_checkpoints/
+.venv/
+venv/
+
+# ---- editors / os -----------------------------------------------------------
+.vscode/
+.idea/
+.workbuddy/
+.DS_Store
+Thumbs.db
+
+# ---- kaggle -----------------------------------------------------------------
+.kaggle/
+*.genie
