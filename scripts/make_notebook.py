@@ -1805,6 +1805,16 @@ print(json.dumps(summary, indent=2))
 print()
 print("artefacts:", sorted(p.name for p in OUT.iterdir()))
 print("photos exported:", len(list(IMG_OUT.glob('*.webp'))))
+
+# One archive instead of ~1800 separate files. The Kaggle CLI downloads a
+# kernel output file by file, which is far too slow to be practical; a single
+# tarball makes the artefacts (and the demo's photos) one download.
+import tarfile
+ARCHIVE = Path("/kaggle/working/furfund_artifacts.tar.gz")
+with tarfile.open(ARCHIVE, "w:gz") as tf:
+    for p in sorted(OUT.iterdir()):
+        tf.add(p, arcname=p.name)
+print("archive:", ARCHIVE, ARCHIVE.stat().st_size // 1024, "KB")
 """))
 
 C.append(md("""
