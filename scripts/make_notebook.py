@@ -944,12 +944,12 @@ for lam in [0.0, 0.25, 0.5, 0.75, 1.0, 1.5, 2.0, 3.0]:
 res_seg = pd.DataFrame(rows)
 print(res_seg.round(4).to_string(index=False))
 global_p = float(res_seg.loc[res_seg["lambda"] == 0.0, "segment_hit_rate@10"].iloc[0])
-best = res_seg.loc[res_seg["segment_hit_rate@10"].idxmax()]
+best_seg = res_seg.loc[res_seg["segment_hit_rate@10"].idxmax()]
 base_fast = float(res_seg.loc[res_seg["lambda"] == 0.0, "fast_rate_in_top10"].iloc[0])
-best_fast = float(best["fast_rate_in_top10"])
+best_fast = float(best_seg["fast_rate_in_top10"])
 print(f"\\nglobal ranking   segment hit-rate@10 {global_p:.4f} | fast rate@10 {base_fast:.4f}")
-print(f"segment prior     segment hit-rate@10 {best['segment_hit_rate@10']:.4f} "
-      f"(lambda={best['lambda']}) | fast rate@10 {best_fast:.4f}")
+print(f"segment prior     segment hit-rate@10 {best_seg['segment_hit_rate@10']:.4f} "
+      f"(lambda={best_seg['lambda']}) | fast rate@10 {best_fast:.4f}")
 print("\\nA segment prior that does not raise the hit-rate, while lowering the\\n"
       "share of the top 10 that is quick to adopt, is NOT worth shipping.")
 
@@ -1293,14 +1293,14 @@ rule_f1 = 2*tp/max(2*tp+fp+fn,1)
 print("hand-written rule baseline: accuracy %.4f precision %.4f recall %.4f F1 %.4f" % (
     (tp+tn)/len(yab), tp/max(tp+fp,1), tp/max(tp+fn,1), rule_f1))
 
-best=None
+best_thr=None
 for thr in np.linspace(0.05,0.95,91):
     pred=(oof_ab>=thr).astype(int); fpr=pred[yab==0].mean()
     if fpr>0.02: continue
     tp=int(((pred==1)&(yab==1)).sum()); fp=int(((pred==1)&(yab==0)).sum()); fn=int(((pred==0)&(yab==1)).sum())
     f1=2*tp/max(2*tp+fp+fn,1)
-    if best is None or f1>best[1]: best=(thr,f1,pred)
-thr, f1, pred = best
+    if best_thr is None or f1>best_thr[1]: best_thr=(thr,f1,pred)
+thr, f1, pred = best_thr
 tp=int(((pred==1)&(yab==1)).sum()); fp=int(((pred==1)&(yab==0)).sum()); fn=int(((pred==0)&(yab==1)).sum()); tn=int(((pred==0)&(yab==0)).sum())
 trust_metrics = {"roc_auc": round(auc(yab,oof_ab),4), "pr_auc": round(pr_auc(yab,oof_ab),4),
                   "threshold": round(float(thr),3),
@@ -1582,10 +1582,10 @@ for _, r in sel.iterrows():
     pet["support_priority"], pet["priority_reason"] = support_priority(pet)
     tiers = [{"amount": a, "what": tier_text(a, care)} for a in (10, 25, 50, 100)]
     target = max(10.0, min(gap if gap > 0 else care*0.2, 100.0))
-    best = min([10,25,50,100], key=lambda a: abs(a - target))
-    pet["suggested_amount"] = int(best)
+    tier_best = min([10,25,50,100], key=lambda a: abs(a - target))
+    pet["suggested_amount"] = int(tier_best)
     pet["tiers"] = tiers
-    pet["tierWhat"] = tier_text(best, care)
+    pet["tierWhat"] = tier_text(tier_best, care)
     pet["story"] = pet["priority_reason"].capitalize() + "."
     row = contrib_by_pet.get(pid)
     if row is not None:
@@ -1745,7 +1745,7 @@ model_rows += [
   "value": f"{m2['mae_rm']:.0f} RM", "baseline": f"{m2['baseline_mae_rm']:.0f} RM (predict the mean)"},
  {"model": "Global ranking (no segment prior)", "task": "share of top 10 in the donor's segment",
   "metric": "hit-rate@10", "value": f"{global_p*100:.1f}%",
-  "baseline": f"{float(best['segment_hit_rate@10'])*100:.1f}% with a segment prior (not shipped)"},
+  "baseline": f"{float(best_seg['segment_hit_rate@10'])*100:.1f}% with a segment prior (not shipped)"},
  {"model": "LightGBM abuse model", "task": "bot vs genuine supporter", "metric": "recall @ 1% FPR",
   "value": f"{trust_metrics['recall_at_1pct_fpr']['recall']*100:.0f}%", "baseline": "hand-written rule"},
 ]
@@ -1778,10 +1778,10 @@ meta = {
            "top_features": imp_ab[:8]},
  "metrics": {"m1a": m1a, "m1b": m1b, "m1b_cnn": m1b_cnn, "m1c": res_5c, "m2": m2,
              "m3": {"global_segment_hit_rate@10": global_p,
-                    "segment_hit_rate@10": float(best["segment_hit_rate@10"]),
+                    "segment_hit_rate@10": float(best_seg["segment_hit_rate@10"]),
                     "fast_adoption_rate_in_top10_global": base_fast,
                     "fast_adoption_rate_in_top10_segment": best_fast,
-                    "lambda": float(best["lambda"])},
+                    "lambda": float(best_seg["lambda"])},
              "image": {"probe_auc": probe_auc,
                        "cnn_auc": (cnn_auc if (cnn_auc is not None and cnn_auc == cnn_auc) else None)},
              "trust": trust_metrics},
@@ -1804,7 +1804,7 @@ summary = {
   "image_probe_auc": (round(probe_auc, 4) if probe_auc is not None else None),
   "image_cnn_auc": (round(cnn_auc, 4) if (cnn_auc is not None and cnn_auc == cnn_auc) else None),
   "fee_mae_rm": m2["mae_rm"], "fee_baseline_mae_rm": m2["baseline_mae_rm"],
-  "segment_hit_rate@10": round(float(best["segment_hit_rate@10"]), 4),
+  "segment_hit_rate@10": round(float(best_seg["segment_hit_rate@10"]), 4),
   "global_segment_hit_rate@10": round(global_p, 4),
   "fast_adoption_rate_in_top10_global": round(base_fast, 4),
   "fast_adoption_rate_in_top10_segment": round(best_fast, 4),
