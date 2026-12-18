@@ -7,13 +7,11 @@
   "kernel_type": "notebook",
   "is_private": false,
   "enable_gpu": true,
-  "enable_internet": false,
+  "enable_internet": true,
   "keywords": [
-    "petfinder",
     "animal-welfare",
     "fundraising",
-    "catboost",
-    "lightgbm"
+    "catboost"
   ],
   "dataset_sources": [],
   "competition_sources": [

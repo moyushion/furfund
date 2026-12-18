@@ -92,7 +92,11 @@ def support_priority(pet: dict) -> tuple[float, str]:
     months_term = min(months, 6.0) / 6.0
     medical = 1.0 + (0.18 if pet["needs_medical"] else 0.0) + (0.06 if pet["senior"] else 0.0)
     raw = (0.55 * gap_ratio + 0.45 * months_term) * medical
-    score = float(min(max(raw, 0.0), 1.0) * 100)
+    # The raw policy score saturates (many animals are 100% unfunded), so it
+    # cannot be shown as-is -- every row would read 100. We keep the raw value
+    # as the RANKING signal and report the percentile instead, which preserves
+    # the ordering while staying readable.
+    score = float(min(max(raw, 0.0), 2.0) * 50.0)
     bits = []
     if gap_ratio > 0.5:
         bits.append(f"{int(gap_ratio*100)}% of monthly care still unfunded")
@@ -108,6 +112,31 @@ def support_priority(pet: dict) -> tuple[float, str]:
         bits.append("young")
     reason = ", ".join(bits[:3]) if bits else "fully funded, quick to a home"
     return score, reason
+
+
+def to_percentile(values: list[float]) -> list[float]:
+    """Convert raw priority scores into 0-100 percentiles.
+
+    The ranking is unchanged; only the displayed number becomes comparable
+    across the catalogue (so 100 means "highest priority in this shelter",
+    not "clipped").
+    """
+    n = len(values)
+    if n == 0:
+        return []
+    order = sorted(range(n), key=lambda i: values[i])
+    pct = [0.0] * n
+    i = 0
+    while i < n:
+        j = i
+        while j + 1 < n and values[order[j + 1]] == values[order[i]]:
+            j += 1
+        # average rank of the tied group
+        rank = (i + j) / 2.0
+        for k in range(i, j + 1):
+            pct[order[k]] = 100.0 * (rank + 1) / n
+        i = j + 1
+    return pct
 
 
 def main():
@@ -494,7 +523,12 @@ def main():
     }
     save_json(app / "data" / "meta.json", meta)
 
-    for pet in pets:
+    # Report the priority as a percentile of the catalogue: the ranking is
+    # unchanged, but 100 now means "the most urgent animal here" instead of
+    # "clipped at the ceiling".
+    pct = to_percentile([float(q["support_priority"]) for q in pets])
+    for pet, p in zip(pets, pct):
+        pet["support_priority"] = round(float(p), 1)
         pet["age_label"] = (f"{pet['age_months']//12} yr {pet['age_months']%12} mo"
                             if pet["age_months"] >= 12 else f"{pet['age_months']} mo")
         pet["story"] = pet["priority_reason"].capitalize() + "."

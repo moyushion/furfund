@@ -696,9 +696,20 @@ probe_auc = None
 cnn_auc = None
 oof_cnn = np.full(len(df), np.nan)
 
+def load_pretrained(ctor, weights_name):
+    # Load pretrained weights, or return None if the download is unavailable.
+    # Kaggle kernels can run without internet access, and torchvision then
+    # raises a DNS error. A missing backbone should degrade the notebook, not
+    # abort it.
+    try:
+        return ctor(weights=weights_name)
+    except Exception as e:
+        print(f"!! could not load {weights_name}: {type(e).__name__}: {e}")
+        return None
+
 # ---- frozen backbone probe -------------------------------------------------
-if files:
-    backbone = torchvision.models.resnet50(weights="IMAGENET1K_V2")
+backbone = load_pretrained(torchvision.models.resnet50, "IMAGENET1K_V2") if files else None
+if backbone is not None:
     backbone.fc = nn.Identity()
     backbone.eval().to(device)
 
@@ -718,14 +729,15 @@ if files:
     print(f"frozen ResNet-50 probe ROC-AUC: {probe_auc:.4f}  (chance = 0.500)")
 else:
     probe_auc = None
-    print("no photos -> probe skipped")
+    print("no photos or no pretrained weights -> probe skipped")
 """))
 
 C.append(code("""
 # ---- end-to-end fine-tune ---------------------------------------------------
-if files and RUN_CNN:
+_net = load_pretrained(torchvision.models.resnet18, "IMAGENET1K_V1") if (files and RUN_CNN) else None
+if _net is not None:
     if RUN_CNN:
-        net = torchvision.models.resnet18(weights="IMAGENET1K_V1")
+        net = _net
         net.fc = nn.Linear(512, 1)
         net = net.to(device)
         oof_cnn = np.zeros(len(y_f))
@@ -764,7 +776,7 @@ if files and RUN_CNN:
         oof_cnn = np.full(len(y_f), np.nan)
 else:
     cnn_auc = None
-    print("no photos -> fine-tune skipped")
+    print("no photos or no pretrained weights -> fine-tune skipped")
 """))
 
 C.append(code("""
@@ -1435,7 +1447,10 @@ def support_priority(pet):
     months = 0.5 + 5.5*(1 - pet["readiness"]/100.0)
     months_term = min(months, 6.0)/6.0
     medical = 1.0 + (0.18 if pet["needs_medical"] else 0.0) + (0.06 if pet["senior"] else 0.0)
-    score = float(min(max((0.55*gap_ratio + 0.45*months_term)*medical, 0.0), 1.0)*100)
+    # The raw policy score saturates (many animals are fully unfunded), so it
+    # is used only as the RANKING signal; the displayed number becomes a
+    # percentile of the catalogue.
+    score = float(min(max((0.55*gap_ratio + 0.45*months_term)*medical, 0.0), 2.0)*50.0)
     bits = []
     if gap_ratio > 0.5: bits.append(f"{int(gap_ratio*100)}% of monthly care still unfunded")
     elif gap_ratio > 0.2: bits.append("part of monthly care is unfunded")
@@ -1444,6 +1459,25 @@ def support_priority(pet):
     if pet["senior"]: bits.append("senior")
     if pet["baby"]: bits.append("young")
     return score, (", ".join(bits[:3]) if bits else "fully funded, quick to a home")
+
+def to_percentile(values):
+    # Convert raw priority scores into 0-100 percentiles: the ranking is
+    # unchanged, only the displayed number becomes comparable.
+    n = len(values)
+    if n == 0:
+        return []
+    order = sorted(range(n), key=lambda i: values[i])
+    pct = [0.0]*n
+    i = 0
+    while i < n:
+        j = i
+        while j+1 < n and values[order[j+1]] == values[order[i]]:
+            j += 1
+        rank = (i + j) / 2.0
+        for k in range(i, j+1):
+            pct[order[k]] = 100.0 * (rank + 1) / n
+        i = j + 1
+    return pct
 
 pets = []
 for _, r in sel.iterrows():
@@ -1541,6 +1575,11 @@ if not (IMG_OUT / "placeholder.webp").exists():
     _d.ellipse([190, 110, 370, 300], fill=(200, 222, 216))
     _d.text((232, 198), "FurFund", fill=(90, 130, 122))
     _ph.save(IMG_OUT / "placeholder.webp", "WEBP", quality=80)
+
+# report the priority as a percentile of the catalogue (ranking unchanged)
+_pct = to_percentile([float(q["support_priority"]) for q in pets])
+for _pet, _p in zip(pets, _pct):
+    _pet["support_priority"] = round(float(_p), 1)
 
 json.dump({"pets": pets}, open(OUT/"pets.json","w"), ensure_ascii=False, separators=(",",":"))
 print("wrote pets.json", (OUT/"pets.json").stat().st_size//1024, "KB")

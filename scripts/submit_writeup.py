@@ -45,6 +45,34 @@ def launch(pw, headless=False):
     return ctx
 
 
+def wait_for_login(page):
+    """Poll until the page shows a signed-in user, so no Enter key is needed."""
+    log("\n>>> 浏览器已打开 Kaggle Writeup 页面。请在窗口里完成登录（必要时输入验证码）。")
+    log(">>> 我会自动检测登录状态，无需回车。\n")
+    deadline = time.time() + 900          # 15 minutes
+    while time.time() < deadline:
+        try:
+            state = page.evaluate(
+                """() => {
+                    const a = document.querySelector('a[href*="/account/"], a[href*="/settings"], '
+                        + '[data-testid="header-avatar"]');
+                    const signIn = Array.from(document.querySelectorAll('a,button'))
+                        .filter(e => /^(sign in|log in|register)$/i.test((e.textContent||'').trim()))
+                        .filter(e => e.offsetParent !== null);
+                    return {user: !!a, signInVisible: signIn.length > 0};
+                }"""
+            )
+        except Exception:
+            time.sleep(3)
+            continue
+        if state.get("user") or not state.get("signInVisible"):
+            log("  >>> 已检测到登录状态。")
+            return True
+        time.sleep(4)
+    log("  !!! 等待登录超时。")
+    return False
+
+
 def login(ctx):
     page = ctx.pages[0] if ctx.pages else ctx.new_page()
     page.set_default_timeout(90000)
@@ -60,12 +88,8 @@ def login(ctx):
                 break
         except Exception:
             pass
-    log("\n>>> 浏览器已打开 Kaggle Writeup 页面。请在窗口里完成登录（必要时输入验证码）。")
-    log(">>> 登录后回到这里按 Enter 继续。\n")
-    try:
-        input()
-    except EOFError:
-        time.sleep(120)
+    if not wait_for_login(page):
+        raise SystemExit("login timed out")
     cookies = ctx.cookies()
     names = sorted(c["name"] for c in cookies)
     log("session cookies:", [n for n in names if "session" in n.lower() or "xsrf" in n.lower()])
@@ -119,6 +143,74 @@ def probe_api(page):
     )
 
 
+def find_forum_id(page):
+    """Find the forum id that hosts this competition's writeups."""
+    return page.evaluate(
+        """async (comp) => {
+        const tries = [
+          ["discussions.DiscussionsService/GetForum", {competitionName: comp}],
+          ["discussions.DiscussionsService/GetSiteForums", {}],
+          ["competitions.HackathonService/ListHackathonWriteUps", {competitionName: comp}],
+        ];
+        for (const [p, body] of tries) {
+          try {
+            const res = await fetch('/api/i/' + p, {
+              method: 'POST',
+              headers: {'Content-Type': 'application/json'},
+              body: JSON.stringify(body),
+            });
+            if (res.ok) {
+              const t = await res.text();
+              const m = t.match(/"forumId":\\s*(\\d+)/);
+              if (m) return {forumId: Number(m[1]), from: p};
+            }
+          } catch (e) { /* try the next one */ }
+        }
+        return {forumId: null};
+    }""",
+        COMP,
+    )
+
+
+def create_writeup(page, title, body, forum_id):
+    """Create the Writeup and write its body, using the page's own session."""
+    return page.evaluate(
+        """async ({title, body, forumId}) => {
+        const out = {};
+        const post = async (path, payload) => {
+          const res = await fetch('/api/i/' + path, {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify(payload),
+          });
+          return {status: res.status, body: (await res.text()).slice(0, 2000)};
+        };
+
+        // 1) the topic is the Writeup shell
+        const topicPayload = {forumId: forumId, title: title, message: body};
+        out.createForumTopic = await post('discussions.DiscussionsService/CreateForumTopic', topicPayload);
+        if (out.createForumTopic.status !== 200) {
+            out.createTopic = await post('discussions.DiscussionsService/CreateTopic', topicPayload);
+        }
+
+        // 2) if a topic id came back, publish the body as its message
+        let tid = null;
+        const raw = (out.createForumTopic && out.createForumTopic.body)
+                 || (out.createTopic && out.createTopic.body) || "";
+        const m = raw.match(/"(?:forumTopicId|topicId|id)":\\s*"?(\\d+)"?/);
+        if (m) tid = m[1];
+        if (tid) {
+            out.createMessage = await post('discussions.DiscussionsService/CreateKernelMessage', {
+                forumTopicId: tid,
+                content: body,
+            });
+        }
+        return out;
+    }""",
+        {"title": title, "body": body, "forumId": forum_id},
+    )
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--login", action="store_true")
@@ -126,6 +218,7 @@ def main():
     ap.add_argument("--title", default="FurFund — every rescue animal needs an advocate")
     ap.add_argument("--subtitle", default="An AI fundraising system for PetFinder.my")
     ap.add_argument("--body-file", default="writeup/furfund_writeup.filled.md")
+    ap.add_argument("--probe-only", action="store_true")
     args = ap.parse_args()
     if not args.login and not args.write:
         args.login = args.write = True
@@ -148,21 +241,29 @@ def main():
         for k, v in info.items():
             log(f"  {k}: status={v.get('status')} {str(v.get('body') or v.get('error'))[:300]}")
 
-        if args.write:
-            page.reload(wait_until="domcontentloaded")
-            page.wait_for_timeout(3000)
-            # click through to the editor so the app issues a create request
-            for label in ["Create Writeup", "New Writeup", "Create", "Start a writeup"]:
-                try:
-                    el = page.get_by_text(label, exact=False).first
-                    if el.count() and el.is_visible():
-                        el.click(timeout=4000)
-                        log(f"  clicked '{label}'")
-                        page.wait_for_timeout(6000)
-                        break
-                except Exception as e:
-                    log(f"  '{label}' -> {type(e).__name__}")
+        if args.probe_only:
+            ctx.close()
+            return 0
+
+        log("\n>>> locating the competition forum ...")
+        fr = find_forum_id(page)
+        log(f"  forumId={fr.get('forumId')} (via {fr.get('from')})")
+
+        if fr.get("forumId") is not None:
+            log("\n>>> creating the Writeup ...")
+            res = create_writeup(page, args.title, body, fr["forumId"])
+            log(json.dumps(res, ensure_ascii=False, indent=1)[:3000])
+            CAPTURE.parent.mkdir(parents=True, exist_ok=True)
+            CAPTURE.write_text(json.dumps(res, ensure_ascii=False, indent=2), encoding="utf-8")
             page.wait_for_timeout(4000)
+            (ROOT / "shots").mkdir(exist_ok=True)
+            page.screenshot(path=str(ROOT / "shots" / "writeup_result.png"))
+            log("\n>>> screenshot: shots/writeup_result.png")
+        else:
+            log("  !! could not resolve the forum id automatically.")
+            log("  !! Title and body printed below -- paste them by hand.")
+            log("\n---- TITLE ----\n" + args.title + "\n---- SUBTITLE ----\n" + args.subtitle)
+            log("\n---- BODY ----\n" + body)
 
         if captured:
             CAPTURE.parent.mkdir(parents=True, exist_ok=True)
