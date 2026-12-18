@@ -17,9 +17,9 @@ by `scripts/fill_writeup.py`.
 
 Live demo: {{APP_URL}} · Notebook: {{NOTEBOOK_URL}} · Code: {{GITHUB_URL}}
 
-**Attachments.** Media Gallery: cover image, ten product screenshots and a
-{{VIDEO_MINUTES}} walkthrough video. Public Kaggle Notebook attached
-under *Project Files*. The demo stays online through judging.
+**Attachments.** Media Gallery: cover image, ten screenshots and a
+{{VIDEO_MINUTES}} video. Public Notebook attached under *Project Files*.
+The demo stays online through judging.
 
 ## The system
 
@@ -50,12 +50,11 @@ demo and stops at the line in the last column.
 The split is the rule production would apply and it is printed on every
 receipt: **{{PCT_CARE}}% to the animal's care, {{PCT_OPS}}% to shelter
 operations, {{PCT_PLATFORM}}% to platform running costs.** In production the
-platform settles to the shelter against a payout reference that appears in the
-shelter console; individual rescuers and single-pet pages are free, and only
-shelters pay the subscription. Supporters who finish a gift are scored for
-abuse before they appear on any leaderboard, and a supporter entry is a
-first-party record the shelter owns — which is the reason a supporter would
-come back.
+platform settles to the shelter against a payout reference in the shelter
+console; individual rescuers and single-pet pages are free, and only shelters
+pay the subscription. Supporters who finish a gift are scored for abuse before
+they appear on any leaderboard, and a supporter entry is a first-party record the
+shelter owns — the reason a supporter would come back.
 
 ## What the models actually do
 
@@ -83,7 +82,7 @@ table turns it into a monthly figure. Support priority is a **documented policy
 function** over two model outputs — the funding gap, and months-to-home from
 the readiness model — with the weights stated in the notebook. We label it a
 policy choice, not a learned parameter. (The fee is nearly a per-breed price
-list, so that model is a near-lookup — an anchor on the ask, not a discovery.)
+list — an anchor on the ask, not a discovery.)
 
 **Segment personalisation — a negative result we did not ship.** Donors care
 about a *kind* of animal, so we tested a segment prior (species × size × age
@@ -94,33 +93,33 @@ that was actually *quick to adopt* fell from **{{FAST_TOP10_GLOBAL}}%** to
 **{{FAST_TOP10_SEG}}%**. Personalising made the list worse on both counts, so
 **the segment prior is not in the shipped system**. (A segment prior is constant
 inside a segment, so precision@10 *within* one is meaningless; the notebook
-measures the cross-segment effect and shows the sweep.)
+measures the cross-segment effect.)
 
 **Abuse detection.** A public leaderboard invites point-farming. A LightGBM
 model over {{TRUST_FEATURES}} behavioural signals catches **{{TRUST_RECALL}}%**
-of attacks at a 1% false-positive rate, against a hand-written rule baseline at
+of attacks at a 1% false-positive rate, against a rule baseline at
 {{TRUST_RULE_F1}} F1. There is no donation telemetry in the competition data, so
 the model is fitted against a **documented synthetic generator**: five attack
 families (burst clickers, sockpuppet clusters, round-number spammers,
 micro-donation farmers, low-and-slow bots) plus six *legitimate* profiles a
 naive filter bans by mistake (volunteers, regular givers, shared-household IPs,
-shelter admin accounts, NAT users). Validation is grouped by attack cluster, so
-every fold faces campaigns it has never seen. The same tree runs **in the
-browser**, so screening a supporter costs nothing.
+shelter admins, NAT users). Validation is grouped by attack cluster, so every
+fold faces unseen campaigns. The same tree runs **in the browser**, so screening
+a supporter costs nothing.
 
 ## Honest errors and limits
 
 - Classes 3 and 4 ("not yet adopted") are nearly indistinguishable; the 5-class
-  task is a benchmark, and decisions are made on the binary target.
+  task is a benchmark, and decisions use the binary target.
 - Long-tail breeds (under ~40 animals) cannot be learned from the catalogue;
-  the app flags low-confidence listings for a human. Labels also carry
+  the app flags low-confidence listings for a human. Labels carry
   shelter-level noise, and some photos do not show the listed animal.
 - The abuse model is fitted on synthetic traffic and must be re-fitted on live
   telemetry; the feature pipeline and operating point carry over unchanged.
 - The live demo is a static site behind a share link and can hand back a
   transient 403. `scripts/judge_check.py` walks it as a reviewer would and
-  asserts 23 checks; the app retries a failed load, then offers a reload
-  instead of a blank page.
+  asserts 23 checks; the app retries a failed load instead of showing a blank
+  page.
 - **The conversion funnel is assumed, not measured.** Every RM below inherits
   that uncertainty, so the plan is sized against the pessimistic end.
 - **Segment personalisation did not survive its own test** and was dropped.
@@ -142,20 +141,19 @@ money itself, not from what the platform spends: on the RM {{FUNDS}} raised
 below it comes to **RM {{C_PAY}}**. The RM {{C_TOTAL}} above is what FurFund
 itself costs to serve 1,000 active users.
 
-**Inference is free because it does not happen at runtime.** Every model output
+**Inference is free because nothing runs at request time.** Every model output
 is computed offline and shipped as static JSON; the abuse model runs in the
-browser. There is no API call in the sponsor path.
+browser — no API call in the sponsor path.
 
 Expected funds raised per 1,000 active users per month: **RM {{FUNDS}}**, from
 a {{F_VIEW}}% view rate, {{F_START}}% start rate, {{F_PAY}}% payment
 completion and a RM {{F_GIFT}} average gift — roughly **{{RATIO}}:1** more money moved
-than cost spent, on the assumptions stated above rather than measured ones.
+than cost spent, on assumptions stated above rather than measured ones.
 
-Because the cost side does not move, the comparison survives pessimistic
-assumptions. Halve every funnel rate and cut the gift to RM 25 — the bottom of
-the stated intervals — and it is still **RM 589 raised against RM 1.70 of
-platform cost, about 346:1**. The cost is flat because nothing is computed at
-request time.
+The cost side is flat, so the comparison survives pessimistic assumptions:
+halve every funnel rate and cut the gift to RM 25 — the bottom of the stated
+intervals — and it is still **RM 589 raised against RM 1.70 of platform cost,
+about 346:1**.
 
 ## Why it is worth building
 

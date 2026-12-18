@@ -29,7 +29,7 @@ def _photo_sentence(m: dict) -> str:
         return out
     if probe:
         return (f" A frozen ImageNet ResNet-50 probe reaches **{probe:.3f}** ROC-AUC "
-                f"on photos alone; end-to-end fine-tuning was not run in this execution.")
+                f"on photos alone; end-to-end fine-tuning was not run.")
     return (" No photo model was trained in this execution, so we make no claim "
             "about what the images alone can predict.")
 
@@ -89,7 +89,7 @@ def main():
         "F_PAY": f"{funnel['pay_rate']*100:.0f}",
         "F_GIFT": f"{funnel['avg_gift']:.2f}",
         "RATIO": f"{funds/max(cost['total'],0.01):.0f}",
-        "VIDEO_MINUTES": "2:13",
+        "VIDEO_MINUTES": "2:14",
         "PCT_CARE": str(alloc["pet_care"]),
         "PCT_OPS": str(alloc["shelter_ops"]),
         "PCT_PLATFORM": str(alloc["platform_fee"]),
