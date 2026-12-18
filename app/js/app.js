@@ -1313,7 +1313,21 @@
       "Model artefacts built " + (D.meta.built_at || "") + " · " + D.pets.length + " animals";
     route();
   }).catch(function (err) {
-    h('<div class="wrap section"><div class="empty"><p>Could not load the model artefacts: ' + esc(err.message) +
-      '</p><p class="small">Run <code>python src/build_artifacts.py</code> to regenerate <code>app/data/*.json</code>.</p></div></div>');
+    h('<div class="wrap section"><div class="empty">' +
+      '<p><b>The catalogue could not be loaded.</b></p>' +
+      '<p class="small">' + esc(err.message) + '</p>' +
+      '<p class="small">If you arrived from a share link, the link may have expired — reload the page, ' +
+      'or ask for a fresh one. Otherwise the model artefacts are missing: run ' +
+      '<code>python src/build_artifacts.py</code> to regenerate <code>app/data/*.json</code>.</p>' +
+      '<button class="btn btn-primary" id="retry-load" style="margin-top:14px">Try again</button>' +
+      '</div></div>');
+    var rb = document.getElementById("retry-load");
+    if (rb) {
+      rb.onclick = function () {
+        h('<div class="wrap section"><div class="skeleton" style="height:280px;border-radius:18px"></div></div>');
+        FD.load().then(function () { route(); })
+          .catch(function (e2) { console.error(e2); });
+      };
+    }
   });
 })();

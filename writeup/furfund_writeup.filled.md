@@ -25,9 +25,9 @@ under *Project Files*. The live demo stays online through judging.
 
 A supporter opens any animal's page and sees its readiness score with the
 *reasons* behind it (per-animal SHAP drivers, not a black box), the modelled
-monthly care cost, the remaining funding gap, and a suggested gift sized to
-that gap — "RM 25 ≈ 11 days of food". They pick a tier, check out, and get a
-receipt showing exactly where the money went.
+monthly care cost, the funding gap, and a suggested gift sized to that gap —
+"RM 25 ≈ 11 days of food". They pick a tier, check out, and get a receipt
+showing exactly where the money went.
 
 A shelter gets Shelter Pro (RM 39/month): a budget-deployment table ranking its
 animals by support priority, a CSV export for its board, and a verified
@@ -37,22 +37,16 @@ furthest.
 
 ## Who pays, and how money reaches them
 
-| payer | pays | for |
-|---|---|---|
-| Supporter | RM 10 – RM 100, one-off or monthly | one named animal, one care item at a time |
-| Adopter | a monthly sponsorship after taking a pet home | the same, converted by the readiness model |
-| Shelter / rescuer | RM 39/month (Shelter Pro) | ranking, campaign pages, analytics, supporter CRM |
-| Brand sponsor | a fixed monthly amount for a named campaign | animals the model says will actually move |
+| payer | pays | for | in the demo |
+|---|---|---|---|
+| Supporter | RM 10 – RM 100, one-off or monthly | one named animal, one care item | checkout simulated, no card charged |
+| Adopter | a monthly sponsorship after taking a pet home | the same, via the readiness model | checkout simulated, no card charged |
+| Shelter / rescuer | RM 39/month (Shelter Pro) | ranking, campaign pages, analytics, supporter CRM | plan activation simulated, no subscription starts |
+| Brand sponsor | a fixed monthly amount for a care item | the animals the model says will actually move | plan simulated, no sponsor contacted |
 
 **Every payment is simulated.** The checkout is a sandbox: no card is charged,
-no money moves, no payment API is called. Three hooks are exercised in the
-demo, and each one stops at the same line:
-
-| hook | simulates | stops at |
-|---|---|---|
-| Supporter checkout | a one-off or monthly gift against one named animal | no card, no charge |
-| Shelter Pro | a RM 39/month organisational plan | no subscription starts |
-| Brand campaign | a fixed monthly amount for a care item | no sponsor is contacted |
+no money moves, no payment API is called. Each of the four hooks above is
+exercised in the demo and stops at the line in the last column.
 
 The split is the rule production would apply and it is printed on every
 receipt: **85% to the animal's care, 10% to shelter
@@ -72,9 +66,8 @@ out-of-fold predictions throughout.
 
 **Adoption readiness.** CatBoost over catalogue, care and photo features.
 5-class accuracy **44.0%** against a **28.0%** majority-class
-baseline and **38.9%** for one-hot logistic regression — in the range
-published for this dataset. The binary model (sold within a month) reaches
-**0.746** ROC-AUC.
+baseline and **38.9%** for one-hot logistic regression. The binary model
+(sold within a month) reaches **0.746** ROC-AUC.
 
 **Photos — an honest result.** No photo model was trained in this execution, so we make no claim about what the images alone can predict. Adding the photo
 statistics to the metadata model did **not** move the readiness score
@@ -126,6 +119,10 @@ cluster, so every fold faces campaigns it has never seen. The same tree runs
   shelter-level noise, and some photos do not show the listed animal.
 - The abuse model is fitted on synthetic traffic and must be re-fitted on live
   telemetry; the feature pipeline and operating point carry over unchanged.
+- The live demo is a static site behind a share link and can hand back a
+  transient 403. `scripts/judge_check.py` walks it as a reviewer would and
+  asserts 23 checks; the app retries a failed load, then offers a reload
+  instead of a blank page.
 - **The conversion funnel is assumed, not measured.** Every RM below inherits
   that uncertainty, so the plan is sized against the pessimistic end.
 - **Segment personalisation did not survive its own test** and was dropped.
@@ -162,5 +159,4 @@ than cost spent, on the assumptions stated above rather than measured ones.
 Every model output answers a question a shelter already asks badly, and the
 system costs almost nothing to run because nothing is computed while anyone is
 looking at it. The split, the receipt and the trust screen let a supporter see
-exactly what their money did — the only reason a "Donate Now" button starts
-working.
+exactly what their money did — the only reason a "Donate Now" button works.

@@ -33,10 +33,21 @@
     return path + (path.indexOf("?") >= 0 ? "&" : "?") + "sharecode=" + encodeURIComponent(SHARE);
   }
 
-  function fetchJSON(path) {
+  /* A hosted static site can hand back a 403 for a moment (the share link is
+     validated per request), so a single failed fetch is retried a couple of
+     times before we give up and tell the user what to do. */
+  function fetchJSON(path, attempt) {
+    attempt = attempt || 0;
     return fetch(assetUrl(path), { cache: "no-cache" }).then(function (r) {
       if (!r.ok) throw new Error(path + " -> HTTP " + r.status);
       return r.json();
+    }).catch(function (e) {
+      if (attempt < 2) {
+        return new Promise(function (resolve) {
+          setTimeout(resolve, 400 * (attempt + 1));
+        }).then(function () { return fetchJSON(path, attempt + 1); });
+      }
+      throw e;
     });
   }
 
