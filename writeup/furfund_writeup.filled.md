@@ -11,7 +11,7 @@
 Live demo: https://furfund-petfinder.app.workbuddy.host/?sharecode=TLXGEQJSQI · Notebook: https://www.kaggle.com/code/monyzliang/furfund-analysis · Code: https://github.com/moyushion/furfund
 
 **Attachments.** Media Gallery: cover image, ten product screenshots and a
-2:14-minute walkthrough video. Public Kaggle Notebook attached
+2:12 walkthrough video. Public Kaggle Notebook attached
 under *Project Files*. The demo stays online through judging.
 
 ## The system
