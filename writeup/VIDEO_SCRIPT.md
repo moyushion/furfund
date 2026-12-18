@@ -1,65 +1,47 @@
 # Demo video — shot list, voiceover and upload notes
 
-**File to upload:** `demo/furfund_demo.mp4` (H.264, 1440×810, ~2:00, captions burned in)
+**File to upload:** `demo/furfund_demo.mp4` (H.264, 1440×810, **2:14**, captions burned in)
 
 The recording is automated (`scripts/record_demo.py`): Playwright drives the real
 deployed app in Edge, walks the whole sponsor flow, and burns an on-screen
 caption into the page at each step — so the video explains itself even without
-sound.
+sound. Re-recording is one command:
+
+```bash
+python scripts/record_demo.py --base http://127.0.0.1:8899 --out demo
+```
 
 ---
 
-## Shot list (as recorded)
+## What it shows, in order
 
-| # | Time | On screen | Caption |
-|---|---|---|---|
-| 1 | 0:00 | Home, hero | FurFund — an AI fundraising system for PetFinder.my |
-| 2 | 0:08 | Home, stats | Every model output is computed offline — the running site costs nothing to serve |
-| 3 | 0:15 | Browse grid + filters | Every listing is scored: adoption readiness, monthly care cost, funding gap |
-| 4 | 0:26 | Filter = "Critical need" | Shelters filter by need — the model decides what is worth promoting |
-| 5 | 0:33 | Pet detail | One animal, and what the model knows about it |
-| 6 | 0:38 | Model card + SHAP drivers | Adoption readiness with per-animal SHAP drivers — the app says *why*, not just what |
-| 7 | 0:47 | Funding gap + priority | Funding gap and support priority: where a ringgit goes furthest |
-| 8 | 0:54 | Sponsorship tiers | The suggested gift is sized to the modelled monthly care cost |
-| 9 | 1:02 | Simulated checkout | **Simulated checkout** — no card is charged and no money moves |
-| 10 | 1:10 | Receipt + split bar | Receipt shows the split: 85% care · 10% shelter ops · 5% platform |
-| 11 | 1:18 | Community leaderboard | A public leaderboard needs an abuse filter — otherwise it is a scoreboard anyone can farm |
-| 12 | 1:26 | Quarantine panel | Five attack families modelled. 93% recall at a 1% false-positive rate, on unseen campaigns |
-| 13 | 1:33 | Shelter Pro | **Shelter Pro** — RM 39/month. The model ranks which animal to promote |
-| 14 | 1:39 | Budget deployment table | Budget deployment, exportable as CSV for the shelter's own board |
-| 15 | 1:45 | Impact & cost | Unit economics: RM 1.70 per 1,000 users per month — inference is free because it is pre-computed |
-| 16 | 1:52 | Funnel + model tables | Conversion assumptions are stated with error bars, not invented |
-| 17 | 1:58 | My sponsorships + trust check | Even a supporter's own account is screened — **in the browser**, at no cost |
-| 18 | 2:04 | End card | FurFund — every rescue animal needs an advocate. We price the ask |
+The captions below are burned into the recording in this order. Every number
+they quote comes from the same artefacts the site serves.
 
----
-
-## Optional voiceover (if you want to add narration)
-
-> A lonely "Donate Now" button does not make anyone give. FurFund is a fundraising
-> system for animal rescues that reads the PetFinder.my adoption record and turns
-> it into three decisions a shelter can act on.
->
-> Here is an animal we have never met. The model gives it an adoption readiness
-> score — and, crucially, tells you *why*, so a shelter worker can trust it.
-> Underneath, a support-priority score says where a ringgit of sponsorship goes
-> furthest: how much of this animal's monthly care is still unfunded, and how
-> long the model expects it to wait.
->
-> The suggested gift is not a round number we invented. It is sized to a modelled
-> monthly care cost, and the receipt shows exactly where the money goes.
->
-> The checkout is simulated — no card is charged, no money moves. In production
-> the split would be 85% animal care, 10% shelter operations, 5% platform.
->
-> A public leaderboard is a target, so we screen every account: 25 behavioural
-> signals, five attack families, 93% recall at a one percent false-positive rate
-> — and it all runs in the browser, so screening costs nothing.
->
-> Finally, Shelter Pro gives a shelter the same ranking for its own animals, and
-> the impact page shows the honest numbers: what it costs per thousand users,
-> and what we expect to raise. Everything is computed offline, so the inference
-> cost is zero.
+| # | Scene | Caption |
+|---|---|---|
+| 1 | Home, hero | FurFund — an AI fundraising system for PetFinder.my |
+| 2 | Home, stats | Every model output is computed **offline** — the running site costs nothing to serve |
+| 3 | Browse grid | Every listing is scored: **adoption readiness**, **monthly care cost**, **funding gap** |
+| 4 | Search "Persian" | Any listing is findable — the catalogue is searchable by name, breed or state |
+| 5 | Filter = "Critical need" | Shelters filter by need — the model decides what is worth promoting |
+| 6 | Pet detail | One animal, and what the model knows about it |
+| 7 | Model card + SHAP drivers | Adoption readiness with per-animal SHAP drivers — the app says *why*, not just what |
+| 8 | Funding gap + priority | Funding gap and support priority: where a ringgit goes furthest |
+| 9 | Sponsorship tiers | The suggested gift is sized to the modelled monthly care cost |
+| 10 | Simulated checkout | **Simulated checkout** — no card is charged and no money moves |
+| 11 | Receipt + split bar | Receipt shows the split: 85% care · 10% shelter ops · 5% platform |
+| 12 | Community leaderboard | A public leaderboard needs an abuse filter — otherwise it is a scoreboard anyone can farm |
+| 13 | Abuse panel | Five attack families modelled. 93% recall at a 1% false-positive rate, on unseen campaigns |
+| 14 | Shelter Pro | **Shelter Pro** — RM 39/month. The model ranks which animal to promote |
+| 15 | Budget deployment table | Budget deployment, exportable as CSV for the shelter's own board |
+| 16 | Impact & cost | Unit economics: RM 1.70 per 1,000 users per month — inference is free because it is pre-computed |
+| 17 | Impact, assumptions | Conversion assumptions are stated with error bars, not invented |
+| 18 | Impact, provenance | Every model number in the writeup comes out of the attached notebook |
+| 19 | My sponsorships | Even a supporter's own account is screened — **in the browser**, at no cost |
+| 20 | Brand sponsor | A brand names a **care item** and a budget — the model returns the animals where that money reaches furthest |
+| 21 | Brand sponsor, rebuilt | Unfunded, hard to place, expensive to care for — ranked, with the allocation shown |
+| 22 | End card | **FurFund** — every rescue animal needs an advocate. We price the ask |
 
 ---
 
@@ -85,7 +67,7 @@ Every rescue animal needs an advocate. We price the ask.
 
 Payments in this demo are simulated: no card is charged and no money moves.
 
-Live system: <APP_URL>
+Live system: https://furfund-petfinder.app.workbuddy.host/?sharecode=TLXGEQJSQI
 Notebook:  https://www.kaggle.com/code/monyzliang/furfund-analysis
 Code:      https://github.com/moyushion/furfund
 ```

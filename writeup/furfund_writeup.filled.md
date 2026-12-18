@@ -1,15 +1,8 @@
-# FurFund — writeup draft (≤1500 words)
-
-Placeholders in `{{...}}` are filled from `artifacts/model_metrics.json` etc.
-by `scripts/fill_writeup.py`.
-
----
-
 ## Every rescue animal needs an advocate. We price the ask.
 
-**The problem.** PetFinder.my has 230,000 animals listed and 89,000 adoptions, but a "Donate Now" button does not make anyone give. Shelters need to decide *which animal to push*, *how much to ask for*, and *where each ringgit goes furthest*. That needs a number they can trust, not a chatbot.
+**The problem.** PetFinder.my has 230,000 animals listed and 89,000 adoptions, but a "Donate Now" button does not make anyone give. Shelters need to decide *which animal to push*, *how much to ask for*, and *where each ringgit goes furthest*. That needs a number they can trust.
 
-**FurFund** is a digital fundraising system that turns the PetFinder.my adoption record into three decisions a shelter can act on today:
+**FurFund** turns the PetFinder.my adoption record into three decisions a shelter can act on today:
 
 1. **Adoption readiness** — will this animal find a home quickly, or does it need fundraising attention first?
 2. **A priced ask** — what should a supporter be asked for, and what does that money buy?
@@ -18,8 +11,8 @@ by `scripts/fill_writeup.py`.
 Live demo: https://furfund-petfinder.app.workbuddy.host/?sharecode=TLXGEQJSQI · Notebook: https://www.kaggle.com/code/monyzliang/furfund-analysis · Code: https://github.com/moyushion/furfund
 
 **Attachments.** Media Gallery: cover image, ten product screenshots and a
-1:54-minute walkthrough video. Public Kaggle Notebook attached
-under *Project Files*. The live demo stays online through judging.
+2:14-minute walkthrough video. Public Kaggle Notebook attached
+under *Project Files*. The demo stays online through judging.
 
 ## The system
 
@@ -31,9 +24,8 @@ showing exactly where the money went.
 
 A shelter gets Shelter Pro (RM 39/month): a budget-deployment table ranking its
 animals by support priority, a CSV export for its board, and a verified
-supporter list it owns. A brand gets a screen where it names a care item and a
-monthly budget, and the model returns the animals where that money reaches
-furthest.
+supporter list it owns. A brand names a care item and a monthly budget, and the
+model returns the animals where that money reaches furthest.
 
 ## Who pays, and how money reaches them
 
@@ -45,8 +37,8 @@ furthest.
 | Brand sponsor | a fixed monthly amount for a care item | the animals the model says will actually move | plan simulated, no sponsor contacted |
 
 **Every payment is simulated.** The checkout is a sandbox: no card is charged,
-no money moves, no payment API is called. Each of the four hooks above is
-exercised in the demo and stops at the line in the last column.
+no money moves, no payment API is called. Each hook above is exercised in the
+demo and stops at the line in the last column.
 
 The split is the rule production would apply and it is printed on every
 receipt: **85% to the animal's care, 10% to shelter
@@ -93,10 +85,9 @@ share of the top 10 matching the donor's own segment moved from
 **3.1%** to **3.3%** — inside the noise — while the share
 that was actually *quick to adopt* fell from **14.1%** to
 **8.8%**. Personalising made the list worse on both counts, so
-**the segment prior is not in the shipped system**. (Measuring this correctly
-matters: a segment prior is constant inside a segment, so precision@10
-*within* a segment is meaningless. The notebook measures the cross-segment
-effect and shows the sweep.)
+**the segment prior is not in the shipped system**. (A segment prior is constant
+inside a segment, so precision@10 *within* one is meaningless; the notebook
+measures the cross-segment effect and shows the sweep.)
 
 **Abuse detection.** A public leaderboard invites point-farming. A LightGBM
 model over 25 behavioural signals catches **94%**
@@ -106,9 +97,9 @@ the model is fitted against a **documented synthetic generator**: five attack
 families (burst clickers, sockpuppet clusters, round-number spammers,
 micro-donation farmers, low-and-slow bots) plus six *legitimate* profiles a
 naive filter bans by mistake (volunteers, regular givers, shared-household IPs,
-shelter admin bulk accounts, NAT users). Validation is grouped by attack
-cluster, so every fold faces campaigns it has never seen. The same tree runs
-**in the browser**, so screening a supporter costs nothing.
+shelter admin accounts, NAT users). Validation is grouped by attack cluster, so
+every fold faces campaigns it has never seen. The same tree runs **in the
+browser**, so screening a supporter costs nothing.
 
 ## Honest errors and limits
 
@@ -126,9 +117,8 @@ cluster, so every fold faces campaigns it has never seen. The same tree runs
 - **The conversion funnel is assumed, not measured.** Every RM below inherits
   that uncertainty, so the plan is sized against the pessimistic end.
 - **Segment personalisation did not survive its own test** and was dropped.
-- The care-cost model is a stated cost table, not a learned one, and the fee
-  model is a weak proxy for the same thing. Both are cross-checked; neither is
-  ground truth.
+- The care-cost model is a stated cost table, not a learned one; the fee model
+  is a weak proxy for the same thing. Neither is ground truth.
 
 ## Operating cost, and what it raises
 
@@ -146,17 +136,22 @@ below it comes to **RM 72.75**. The RM 1.70 above is what FurFund
 itself costs to serve 1,000 active users.
 
 **Inference is free because it does not happen at runtime.** Every model output
-is computed offline and shipped as static JSON; the abuse model is evaluated in
-the browser. There is no API call in the sponsor path.
+is computed offline and shipped as static JSON; the abuse model runs in the
+browser. There is no API call in the sponsor path.
 
 Expected funds raised per 1,000 active users per month: **RM 1673**, from
 a 62% view rate, 11.5% start rate, 68% payment
 completion and a RM 34.50 average gift — roughly **984:1** more money moved
 than cost spent, on the assumptions stated above rather than measured ones.
 
+Because the cost side does not move, the comparison survives pessimistic
+assumptions. Halve every funnel rate and cut the gift to RM 25 — the bottom of
+the stated intervals — and it is still **RM 589 raised against RM 1.70 of
+platform cost, about 346:1**. The cost is flat because nothing is computed at
+request time.
+
 ## Why it is worth building
 
-Every model output answers a question a shelter already asks badly, and the
-system costs almost nothing to run because nothing is computed while anyone is
-looking at it. The split, the receipt and the trust screen let a supporter see
-exactly what their money did — the only reason a "Donate Now" button works.
+Every model output answers a question a shelter already asks badly. The split,
+the receipt and the trust screen let a supporter see exactly what their money
+did — the only reason a "Donate Now" button works.

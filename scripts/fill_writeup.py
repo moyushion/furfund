@@ -87,7 +87,7 @@ def main():
         "F_PAY": f"{funnel['pay_rate']*100:.0f}",
         "F_GIFT": f"{funnel['avg_gift']:.2f}",
         "RATIO": f"{funds/max(cost['total'],0.01):.0f}",
-        "VIDEO_MINUTES": "1:54",
+        "VIDEO_MINUTES": "2:14",
         "PCT_CARE": str(alloc["pet_care"]),
         "PCT_OPS": str(alloc["shelter_ops"]),
         "PCT_PLATFORM": str(alloc["platform_fee"]),
@@ -104,12 +104,27 @@ def main():
         return mo.group(0)
 
     out = re.sub(r"\{\{(\w+)\}\}", repl, tpl)
-    Path(args.out).write_text(out, encoding="utf-8")
+
+    # The template carries a drafting preamble ("draft", "placeholders are
+    # filled by ..."). That is scaffolding for us, not for a judge, so the
+    # submitted file starts at the first heading.
+    # NOTE: split on a line that is exactly "---" -- splitting on the string
+    # "---" also cuts at Markdown table separators and under-counts the body.
+    m = re.search(r"^---\s*$", out, re.M)
+    body = out[m.end():].lstrip("\n") if m else out
+
+    Path(args.out).write_text(body, encoding="utf-8")
     if missing:
         print("UNFILLED placeholders:", sorted(set(missing)))
-    body = out.split("---", 2)[-1]
+
+    # count the way a reviewer would: words of the body, ignoring the
+    # Markdown table separator rows
+    counted = "\n".join(l for l in body.split("\n")
+                         if not re.match(r"^\s*\|[\s\-:|]+\|\s*$", l))
+    words = len(re.sub(r"[#*`>|-]", " ", counted).split())
     print(f"wrote {args.out}")
-    print(f"word count (body only): {len(body.split())}")
+    print(f"word count (body only): {words} / 1500"
+          + ("  OK" if words <= 1500 else f"  OVER by {words - 1500}"))
     print("--- numbers used ---")
     for k, v in vals.items():
         print(f"  {k:18s} {v}")
