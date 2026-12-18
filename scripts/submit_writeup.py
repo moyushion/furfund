@@ -90,11 +90,11 @@ def page_state(page) -> dict:
         return {}
 
 
-def wait_for_login(page):
+def wait_for_login(page, seconds: int = 900):
     """Poll until the page shows a signed-in user, so no Enter key is needed."""
     log("\n>>> 浏览器已打开 Kaggle Writeup 页面。请在窗口里完成登录（必要时输入验证码）。")
-    log(">>> 我会自动检测登录状态，无需回车。\n")
-    deadline = time.time() + 900
+    log(f">>> 我会自动检测登录状态，无需回车。等待窗口 {seconds // 60} 分钟。\n")
+    deadline = time.time() + seconds
     last_nudge = 0.0
     while time.time() < deadline:
         state = page_state(page)
@@ -231,6 +231,8 @@ def main():
     ap.add_argument("--body-file", default="writeup/furfund_writeup.filled.md")
     ap.add_argument("--fill-only", action="store_true")
     ap.add_argument("--headless", action="store_true")
+    ap.add_argument("--wait-seconds", type=int, default=900,
+                    help="how long to wait for the Kaggle login")
     args = ap.parse_args()
 
     body = ""
@@ -263,7 +265,7 @@ def main():
                 page.wait_for_timeout(6000)
                 dismiss_banner(page)
 
-            if not wait_for_login(page):
+            if not wait_for_login(page, args.wait_seconds):
                 ctx.close()
                 return 2
 
