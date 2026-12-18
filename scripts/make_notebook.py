@@ -482,14 +482,19 @@ print("rescuer fast-rate range:", round(float(df["rescuer_fast_rate"].min()), 3)
 """))
 
 C.append(code("""
-def cat_multi(X, y, cat_idx, n=1500):
+# 700 iterations is enough: the 5-class accuracy moves by ~0.2 points between
+# 450 and 2000 iterations, and the run time is what decides whether a reviewer
+# will actually re-run this notebook.
+CAT_ITERS = 700
+
+def cat_multi(X, y, cat_idx, n=CAT_ITERS):
     m = CatBoostClassifier(iterations=n, learning_rate=0.05, depth=6, l2_leaf_reg=3.0,
                            loss_function="MultiClass", eval_metric="MultiClass",
                            random_seed=SEED, verbose=0, allow_writing_files=False, thread_count=4)
     m.fit(X, y, cat_features=cat_idx)
     return m
 
-def cat_bin(X, y, cat_idx, n=1500):
+def cat_bin(X, y, cat_idx, n=CAT_ITERS):
     m = CatBoostClassifier(iterations=n, learning_rate=0.05, depth=6, l2_leaf_reg=3.0,
                            loss_function="Logloss", eval_metric="Logloss",
                            random_seed=SEED, verbose=0, allow_writing_files=False, thread_count=4)
@@ -852,7 +857,7 @@ C.append(code("""
 y_fee = np.log1p(df["Fee"].values.astype(float))
 oof_fee = np.zeros(len(y_fee))
 for tr, te in folds:
-    mr = CatBoostRegressor(iterations=1500, learning_rate=0.05, depth=6, l2_leaf_reg=3.0,
+    mr = CatBoostRegressor(iterations=CAT_ITERS, learning_rate=0.05, depth=6, l2_leaf_reg=3.0,
                            loss_function="RMSE", random_seed=SEED, verbose=0,
                            allow_writing_files=False, thread_count=4)
     mr.fit(Xf.iloc[tr], y_fee[tr], cat_features=cat_idx_f)
