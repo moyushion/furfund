@@ -72,6 +72,28 @@ demo/
   furfund_demo.mp4       the 2:14 walkthrough
 ```
 
+## Running the app locally
+
+The app is a static site — no build step, no dependencies, no backend.
+
+```bash
+cd app
+python -m http.server 8000
+# then open http://127.0.0.1:8000/
+```
+
+Everything the app needs is committed: `app/data/*.json` holds the pre-computed
+model outputs and `app/img/` holds the photos. To check the whole thing the way
+a reviewer would:
+
+```bash
+python scripts/judge_check.py --base http://127.0.0.1:8000
+```
+
+That walks the app end to end — search, filter, open an animal, sponsor it,
+run the abuse filter, plan a brand campaign, add your own pet — and asserts 23
+checks.
+
 ## Reproducing the models
 
 ```bash
