@@ -651,16 +651,15 @@ import torch, torchvision
 from torch.utils.data import Dataset, DataLoader
 from torch import nn
 
-# The fine-tune is the longest part of this notebook. EPOCHS_FAST is used when
-# the environment variable FURFUND_FAST=1 is set (or the notebook is re-run
-# with a short budget); the frozen-backbone probe below still runs either way,
-# so the notebook always reports a photo-model number.
-FAST = os.environ.get("FURFUND_FAST", "").strip() not in ("", "0", "false", "False")
-RUN_CNN = not FAST
-# The fine-tune is the longest part of this notebook, and reading 14,652 JPEGs
-# from Kaggle's mounted disk is the bottleneck rather than the GPU. 128px and
-# two epochs keep the run to something a reviewer can wait out, and the
-# frozen-backbone probe below still runs either way.
+# The fine-tune is opt-in. Reading 14,652 JPEGs from Kaggle's mounted disk is
+# the bottleneck, not the GPU, so the fine-tune dominates the runtime -- and a
+# reviewer re-running this notebook should not wait an hour for a number that
+# the frozen-backbone probe below already provides.
+#
+# Set FURFUND_FINETUNE=1 to run it as well. Either way the notebook reports a
+# photo-model AUC, and the tabular models -- the ones behind the shipped
+# system -- are unaffected.
+RUN_CNN = os.environ.get("FURFUND_FINETUNE", "").strip() not in ("", "0", "false", "False")
 IMG_SIZE = 128
 EPOCHS = 2
 BATCH = 64
