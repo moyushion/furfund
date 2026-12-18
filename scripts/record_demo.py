@@ -129,6 +129,16 @@ def main():
         page.mouse.wheel(0, -700)
         page.wait_for_timeout(int(1200 * S))
 
+        # search interaction -- this is what a judge will try first
+        try:
+            page.fill("#q-input", "Persian")
+            page.wait_for_timeout(1600)
+            say(page, "Any listing is findable — the catalogue is searchable by name, breed or state.", 2.8)
+            page.fill("#q-input", "")
+            page.wait_for_timeout(1200)
+        except Exception as e:
+            print("search step skipped:", e)
+
         # filter interaction
         try:
             page.click("text=Critical need", timeout=3000)
@@ -237,7 +247,22 @@ def main():
         except Exception as e:
             print("trust step skipped:", e)
 
-        # ------------------------------------------------------ 9 end card
+        # ------------------------------------------------- 9 brand sponsor
+        page.goto(base + "/#/sponsor", wait_until="networkidle")
+        page.wait_for_timeout(2200)
+        inject(page)
+        say(page, "A brand names a <b>care item</b> and a budget — the model returns the animals where that money reaches furthest.", 3.4)
+        try:
+            page.select_option("#sp-item", "neutering")
+            page.wait_for_timeout(1200)
+            page.fill("#sp-budget", "1500")
+            page.click("#sp-plan")
+            page.wait_for_timeout(1800)
+            say(page, "Unfunded, hard to place, expensive to care for — ranked, with the allocation shown.", 3.0)
+        except Exception as e:
+            print("sponsor step skipped:", e)
+
+        # ------------------------------------------------------ 10 end card
         page.goto(base + "/#/", wait_until="networkidle")
         page.wait_for_timeout(2200)
         inject(page)
