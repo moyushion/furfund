@@ -694,7 +694,8 @@ class PetDS(Dataset):
 C.append(code("""
 probe_auc = None
 cnn_auc = None
-oof_cnn = np.full(len(df), np.nan)
+# oof_cnn is indexed by the IMAGE frame, not the full frame
+oof_cnn = np.full(len(df_img), np.nan)
 
 def load_pretrained(ctor, weights_name):
     # Load pretrained weights, or return None if the download is unavailable.
@@ -713,7 +714,9 @@ if backbone is not None:
     backbone.fc = nn.Identity()
     backbone.eval().to(device)
 
-    emb = np.zeros((len(df), 2048), dtype=np.float32)
+    # the embedding matrix must match the image frame exactly -- the frame
+    # only holds the animals that actually have a photo
+    emb = np.zeros((len(df_img), 2048), dtype=np.float32)
     with torch.no_grad():
         for i, pid in enumerate(df_img["PetID"]):
             im = tf_eval(Image.open(files[pid][0]).convert("RGB")).unsqueeze(0).to(device)
@@ -772,7 +775,7 @@ if _net is not None:
         print(f"fine-tuned ResNet-18 ROC-AUC: {cnn_auc:.4f}")
         pd.DataFrame({"PetID": df_img["PetID"], "img_prob": oof_cnn}).to_csv("/kaggle/working/image_prob.csv", index=False)
     else:
-        cnn_auc = float("nan")
+        cnn_auc = None
         oof_cnn = np.full(len(y_f), np.nan)
 else:
     cnn_auc = None
@@ -781,9 +784,10 @@ else:
 
 C.append(code("""
 # ---- stack the image probability back into the tabular model ---------------
-if cnn_auc is not None:
+# a NaN auc means the fine-tune did not run -- guard on both
+if cnn_auc is not None and cnn_auc == cnn_auc:
     if RUN_CNN:
-        img_map = pd.Series(oof_cnn, index=df["PetID"])
+        img_map = pd.Series(oof_cnn, index=df_img["PetID"])
         df["img_prob"] = df["PetID"].map(img_map)
         df["img_prob"] = df["img_prob"].fillna(df["img_prob"].median())
         feats_f = feats_f + ["img_prob"]
@@ -1681,7 +1685,7 @@ model_rows = [
  {"model": "CatBoost readiness, + photo statistics", "task": "P(adopted within a month)", "metric": "ROC-AUC",
   "value": f"{m1b['roc_auc']:.3f}", "baseline": "metadata only"},
 ]
-if m1b_cnn:
+if m1b_cnn and cnn_auc is not None:
     model_rows.append({"model": "Fine-tuned ResNet-18 on photos", "task": "P(adopted within a month)",
                         "metric": "ROC-AUC", "value": f"{cnn_auc:.3f}", "baseline": "0.500 (chance)"})
     model_rows.append({"model": "CatBoost readiness, + CNN", "task": "P(adopted within a month)",
@@ -1728,7 +1732,8 @@ meta = {
                     "fast_adoption_rate_in_top10_global": base_fast,
                     "fast_adoption_rate_in_top10_segment": best_fast,
                     "lambda": float(best["lambda"])},
-             "image": {"probe_auc": probe_auc, "cnn_auc": cnn_auc},
+             "image": {"probe_auc": probe_auc,
+                       "cnn_auc": (cnn_auc if (cnn_auc is not None and cnn_auc == cnn_auc) else None)},
              "trust": trust_metrics},
 }
 json.dump(meta, open(OUT/"meta.json","w"), ensure_ascii=False, indent=1)
@@ -1746,8 +1751,8 @@ summary = {
   "readiness_auc_metadata": m1a["roc_auc"],
   "readiness_auc_photo_stats": m1b["roc_auc"],
   "readiness_auc_with_cnn": (m1b_cnn or {}).get("roc_auc"),
-  "image_probe_auc": round(probe_auc, 4),
-  "image_cnn_auc": (round(cnn_auc, 4) if cnn_auc == cnn_auc else None),
+  "image_probe_auc": (round(probe_auc, 4) if probe_auc is not None else None),
+  "image_cnn_auc": (round(cnn_auc, 4) if (cnn_auc is not None and cnn_auc == cnn_auc) else None),
   "fee_mae_rm": m2["mae_rm"], "fee_baseline_mae_rm": m2["baseline_mae_rm"],
   "segment_hit_rate@10": round(float(best["segment_hit_rate@10"]), 4),
   "global_segment_hit_rate@10": round(global_p, 4),
