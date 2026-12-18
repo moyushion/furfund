@@ -1188,7 +1188,12 @@ def extract(acc, ip_counts, dev_counts):
             while times[i]-times[j] > 60.: j += 1
             max_per_min = max(max_per_min, i-j+1)
     views_per_donation = len(views)/max(len(don),1)
-    frac_no_view = float(np.mean([(views[0] is None) or (t < views[0]) for t,_ in don])) if don else 0.
+    # an account can donate without ever viewing a listing -- then views is
+    # empty and views[0] would raise
+    frac_no_view = 0.0
+    if don:
+        first_view = views[0] if views else None
+        frac_no_view = float(np.mean([(first_view is None) or (t < first_view) for t, _ in don]))
     hours = np.array([int((t//3600)%24) for t,_,_ in ev]) if n_ev else np.array([])
     hour_ent = entropy(np.bincount(hours, minlength=24).astype(float)) if hours.size else 0.
     night = float(np.mean((hours>=0)&(hours<6))) if hours.size else 0.
