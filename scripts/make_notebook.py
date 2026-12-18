@@ -657,8 +657,12 @@ from torch import nn
 # so the notebook always reports a photo-model number.
 FAST = os.environ.get("FURFUND_FAST", "").strip() not in ("", "0", "false", "False")
 RUN_CNN = not FAST
-IMG_SIZE = 160
-EPOCHS = 2 if FAST else 4
+# The fine-tune is the longest part of this notebook, and reading 14,652 JPEGs
+# from Kaggle's mounted disk is the bottleneck rather than the GPU. 128px and
+# two epochs keep the run to something a reviewer can wait out, and the
+# frozen-backbone probe below still runs either way.
+IMG_SIZE = 128
+EPOCHS = 2
 BATCH = 64
 device = "cuda" if torch.cuda.is_available() else "cpu"
 print("device:", device, "| torch", torch.__version__)
@@ -753,8 +757,8 @@ if _net is not None:
         for fold, (tr, te) in enumerate(skf.split(df_img["PetID"], y_f)):
             tr_ds = PetDS(df_img["PetID"].values[tr], y_f[tr], files, tf_train)
             te_ds = PetDS(df_img["PetID"].values[te], y_f[te], files, tf_eval)
-            tr_dl = DataLoader(tr_ds, batch_size=BATCH, shuffle=True, num_workers=8, drop_last=True, pin_memory=True)
-            te_dl = DataLoader(te_ds, batch_size=BATCH, shuffle=False, num_workers=8, pin_memory=True)
+            tr_dl = DataLoader(tr_ds, batch_size=BATCH, shuffle=True, num_workers=12, drop_last=True, pin_memory=True)
+            te_dl = DataLoader(te_ds, batch_size=BATCH, shuffle=False, num_workers=12, pin_memory=True)
             opt = torch.optim.AdamW(net.parameters(), lr=3e-4, weight_decay=1e-4)
             lossf = nn.BCEWithLogitsLoss()
             scaler = torch.amp.GradScaler("cuda")
