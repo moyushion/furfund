@@ -1033,11 +1033,130 @@
       money(total) + ' a month covers all of it.</p>';
   }
 
+
+  /* ------------------------------------------------------- BRAND SPONSOR */
+  /* A brand does not pick an animal by eye -- it names a care item and a
+     monthly budget, and the model picks the animals where that money moves
+     furthest. This is the recommendation API the Shelter Pro tier sells. */
+  function viewSponsor() {
+    var m = D.meta;
+    var alloc = m.allocation;
+
+    // animals where the named care item is actually unfunded
+    var ITEMS = [
+      { key: "vaccination", label: "Vaccination", match: function (p) { return p.vaccinated !== 1; } },
+      { key: "deworming", label: "Deworming", match: function (p) { return p.dewormed !== 1; } },
+      { key: "neutering", label: "Neutering", match: function (p) { return p.sterilized !== 1; } },
+      { key: "food", label: "Food", match: function (p) { return true; } }
+    ];
+    var state = { item: "vaccination", budget: 500 };
+
+    function candidates() {
+      var it = ITEMS.filter(function (x) { return x.key === state.item; })[0] || ITEMS[0];
+      return D.pets.filter(function (p) {
+        return it.match(p) && p.funding_gap > 0;
+      }).sort(function (a, b) {
+        // money moves furthest where the gap is large AND the animal is hard
+        // to place (slow to adopt -> the sponsorship changes the outcome)
+        return (b.support_priority - a.support_priority);
+      });
+    }
+
+    function render() {
+      var it = ITEMS.filter(function (x) { return x.key === state.item; })[0] || ITEMS[0];
+      var pool = candidates();
+      // how many animals can the budget actually cover?
+      var covered = [];
+      var left = state.budget;
+      for (var i = 0; i < pool.length && left > 0; i++) {
+        var ask = Math.min(pool[i].suggested_amount, 100);
+        if (ask <= left) { covered.push(pool[i]); left -= ask; }
+      }
+      var reach = covered.length;
+      var direct = covered.reduce(function (s, p) { return s + p.suggested_amount; }, 0);
+      var toCare = direct * alloc.pet_care / 100;
+
+      h(
+        '<section class="section-tight"><div class="wrap">' +
+          '<div class="card-hd"><div>' +
+            '<span class="eyebrow"><span class="dot"></span>Brand &amp; sponsor</span>' +
+            '<h1 style="margin:4px 0 6px">Sponsor a care item, not a mood board</h1>' +
+            '<p class="muted" style="margin:0;max-width:64ch">A brand names what it wants to fund and how much ' +
+            'it can give each month. The model picks the animals where that money changes the outcome — ' +
+            'unfunded, hard to place, and expensive to care for. Nothing here is charged: the button produces a ' +
+            'sponsorship plan a human would review.</p></div>' +
+          '</div>' +
+
+          '<div class="card" style="margin-bottom:22px">' +
+            '<div class="card-hd"><h3>Set the campaign</h3></div>' +
+            '<div class="grid g3" style="gap:14px">' +
+              '<div class="field" style="margin:0"><label>Care item to fund</label><select id="sp-item">' +
+                ITEMS.map(function (x) {
+                  return '<option value="' + x.key + '"' + (state.item === x.key ? ' selected' : '') + '>' + x.label + '</option>';
+                }).join('') +
+              '</select></div>' +
+              '<div class="field" style="margin:0"><label>Monthly budget (RM)</label>' +
+                '<input id="sp-budget" type="number" min="50" max="20000" step="50" value="' + state.budget + '" /></div>' +
+              '<div class="field" style="margin:0"><label>&nbsp;</label>' +
+                '<button class="btn btn-primary" id="sp-plan">Build the plan</button></div>' +
+            '</div>' +
+          '</div>' +
+
+          '<div class="grid g3" style="margin-bottom:22px">' +
+            statCard(FD.num(reach), "animals reached", "Matched on the unfunded care item") +
+            statCard(money(direct, 0), "allocated / month", "Within the RM " + money(state.budget, 0) + " budget") +
+            statCard(money(toCare, 0), "reaching animal care", money(alloc.pet_care) + '% of the allocation') +
+          '</div>' +
+
+          '<div class="card">' +
+            '<div class="card-hd"><h3>Recommended animals</h3>' +
+              '<span class="tiny muted">Ranked by support priority — unfunded, hard to place, expensive to care for</span></div>' +
+            (covered.length
+              ? '<div style="overflow-x:auto"><table class="tbl"><thead><tr>' +
+                  '<th>#</th><th>Animal</th><th>Why it matches</th><th class="num">Ask</th><th class="num">Cumulative</th></tr>' +
+                '</thead><tbody>' +
+                covered.map(function (p, i) {
+                  var cum = covered.slice(0, i + 1).reduce(function (s, q) { return s + q.suggested_amount; }, 0);
+                  return '<tr><td>' + (i + 1) + '</td>' +
+                    '<td><a href="#/pet/' + esc(p.id) + '" class="pet-link">' + esc(p.name) + '</a><div class="tiny muted">' +
+                      esc(p.breed) + ' · ' + esc(p.age_label) + '</div></td>' +
+                    '<td class="small">' + esc(p.priority_reason) + '</td>' +
+                    '<td class="num">' + money(p.suggested_amount, 0) + '</td>' +
+                    '<td class="num"><b>' + money(cum, 0) + '</b></td></tr>';
+                }).join('') +
+                '</tbody></table></div>'
+              : '<div class="empty">No animal matches that care item with an unfunded gap — widen the budget.</div>') +
+          '</div>' +
+
+          '<div class="callout" style="margin-top:22px">' +
+            '<h4>How this differs from the Shelter Pro ranking</h4>' +
+            'Shelter Pro ranks <em>one shelter\'s</em> animals so its own team knows where to spend a promotion ' +
+            'budget. This screen ranks across the <em>whole catalogue</em> for a brand that wants a care item funded ' +
+            'at scale. Same model output, different audience.' +
+          '</div>' +
+        '</div></section>'
+      );
+
+      document.getElementById("sp-plan").onclick = function () {
+        var b = parseFloat(document.getElementById("sp-budget").value) || 0;
+        state.budget = Math.max(50, Math.min(20000, b));
+        state.item = document.getElementById("sp-item").value;
+        render();
+      };
+      document.getElementById("sp-item").onchange = function () {
+        state.item = this.value;
+        render();
+      };
+    }
+
+    render();
+  }
+
   /* ----------------------------------------------------------- ROUTER */
   var routes = {
     "/": viewHome, "/pets": viewPets, "/leaderboard": viewLeaderboard,
     "/shelter": viewShelter, "/impact": viewImpact, "/me": viewMe,
-    "/passport": viewPassport
+    "/passport": viewPassport, "/sponsor": viewSponsor
   };
 
   function route() {

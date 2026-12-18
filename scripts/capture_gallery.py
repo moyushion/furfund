@@ -17,6 +17,8 @@ SHOTS = [
     ("06-shelter-pro", "/#/shelter", 0),
     ("07-impact-cost", "/#/impact", 0),
     ("08-my-sponsorships", "/#/me", 0),
+    ("09-brand-sponsor", "/#/sponsor", 0),
+    ("10-pet-passport", "/#/passport", 0),
 ]
 
 

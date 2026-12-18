@@ -39,12 +39,24 @@ supporter list it owns.
 | Brand sponsor | a fixed monthly amount for a named campaign | animals the model says will actually move |
 
 **Every payment is simulated.** The checkout is a sandbox: no card is charged,
-no money moves, no payment API is called. The split is the rule production
-would apply and it is printed on every receipt: **85% to the animal's
-care, 10% to shelter operations, 5% to platform running
-costs.** In production the platform settles to the shelter against a payout
-reference that appears in the shelter console; individual rescuers and single-pet
-pages are free, and only shelters pay the subscription.
+no money moves, no payment API is called. Three hooks are exercised in the
+demo, and each one stops at the same line:
+
+| hook | what it simulates | where it stops |
+|---|---|---|
+| Supporter checkout | a one-off or monthly gift against one named animal, with the money split on the receipt | no card, no charge, no transfer |
+| Shelter Pro subscription | a RM 39/month organisational plan, shown with a simulated activation | no subscription is started |
+| Brand campaign | a fixed monthly amount against a named campaign, shown as a placeholder card | no sponsor is contacted |
+
+The split is the rule production would apply and it is printed on every
+receipt: **85% to the animal's care, 10% to shelter
+operations, 5% to platform running costs.** In production the
+platform settles to the shelter against a payout reference that appears in the
+shelter console; individual rescuers and single-pet pages are free, and only
+shelters pay the subscription. Supporters who finish a gift are scored for
+abuse before they appear on any leaderboard, and a supporter entry is a
+first-party record the shelter owns — which is the reason a supporter would
+come back.
 
 ## What the models actually do
 
