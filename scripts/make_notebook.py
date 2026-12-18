@@ -858,14 +858,20 @@ A donor is not a random visitor — they care about a *kind* of animal. FurFund
 personalises the ranking by blending the global readiness probability with a
 prior for the donor's segment.
 
-To test whether that is worth shipping we measure **precision@10 for "adopted
-within a month"**, out of fold, in two arms:
+To test whether that is worth shipping we measure two things out of fold:
 
-* **global** — rank by the global model;
-* **segment** — rank by `p_global + λ · segment_prior`, with the λ sweep shown.
+* **segment hit-rate@10** — of the top 10 the system shows, how many are in the
+  donor's own segment?
+* **fast-adoption rate@10** — of those top 10, how many were actually adopted
+  within a month?
 
-If the lift is noise, the product should not ship the feature — and we would
-say so.
+One subtlety matters here: a segment prior is *constant inside a segment*, so it
+cannot reorder a segment — it can only move whole segments up the global list.
+Measuring precision@10 *within* a segment would therefore have returned a
+meaningless zero. So we measure the cross-segment effect instead.
+
+If personalising makes the list worse on either count, the product should not
+ship the feature — and we would say so.
 """))
 
 C.append(code("""
@@ -876,32 +882,45 @@ for tr, te in folds:
              .groupby("k")["y"].mean())
     seg_oof[te] = [rates.get(k, y_fast[tr].mean()) for k in [seg_key[i] for i in te]]
 
+# A segment prior is constant inside a segment, so it cannot reorder a segment.
+# It can only move whole segments up the global list -- so we measure that.
+seg_arr = np.array([str(k) for k in seg_key])
+uniq_seg = sorted(set(seg_arr))
+
 rows = []
-for lam in [0.0, 0.25, 0.5, 0.75, 1.0, 1.5, 2.0]:
-    precs = []
-    for tr, te in folds:
-        keys = [seg_key[i] for i in te]
-        picks = []
-        for u in sorted(set(keys)):
-            idx = [i for i, k in enumerate(keys) if k == u]
-            score = oof_fast[te][idx] + lam * seg_oof[te][idx]
-            order = np.argsort(-score)[:10]
-            picks.extend(te[idx[j]] for j in order)
-        precs.append(float(y_fast[picks].mean()))
-    rows.append({"lambda": lam, "precision@10": float(np.mean(precs))})
+for lam in [0.0, 0.25, 0.5, 0.75, 1.0, 1.5, 2.0, 3.0]:
+    score = oof_fast + lam * seg_oof
+    order = np.argsort(-score)[:10]
+    hits, fast_hits = [], []
+    for u in uniq_seg:
+        n_in_seg = max(int((seg_arr == u).sum()), 1)
+        hits.append(float((seg_arr[order] == u).sum()) / min(10, n_in_seg))
+        fast_hits.append(float(y_fast[order][seg_arr[order] == u].mean())
+                         if (seg_arr[order] == u).any() else 0.0)
+    rows.append({"lambda": lam,
+                 "segment_hit_rate@10": float(np.mean(hits)),
+                 "fast_rate_in_top10": float(np.mean(fast_hits))})
 res_seg = pd.DataFrame(rows)
 print(res_seg.round(4).to_string(index=False))
-global_p = float(res_seg.loc[res_seg["lambda"] == 0.0, "precision@10"].iloc[0])
-best = res_seg.loc[res_seg["precision@10"].idxmax()]
-print(f"\\nglobal ranking precision@10 : {global_p:.4f}")
-print(f"best segment ranking (lambda={best['lambda']}): {best['precision@10']:.4f} "
-      f"(lift {best['precision@10']-global_p:+.4f})")
+global_p = float(res_seg.loc[res_seg["lambda"] == 0.0, "segment_hit_rate@10"].iloc[0])
+best = res_seg.loc[res_seg["segment_hit_rate@10"].idxmax()]
+base_fast = float(res_seg.loc[res_seg["lambda"] == 0.0, "fast_rate_in_top10"].iloc[0])
+best_fast = float(best["fast_rate_in_top10"])
+print(f"\\nglobal ranking   segment hit-rate@10 {global_p:.4f} | fast rate@10 {base_fast:.4f}")
+print(f"segment prior     segment hit-rate@10 {best['segment_hit_rate@10']:.4f} "
+      f"(lambda={best['lambda']}) | fast rate@10 {best_fast:.4f}")
+print("\\nA segment prior that does not raise the hit-rate, while lowering the\\n"
+      "share of the top 10 that is quick to adopt, is NOT worth shipping.")
 
 fig, ax = plt.subplots(figsize=(7,4))
-ax.plot(res_seg["lambda"], res_seg["precision@10"], marker="o", color="#12856f", lw=2)
-ax.set_xlabel("segment prior weight (lambda)"); ax.set_ylabel("precision@10")
+ax.plot(res_seg["lambda"], res_seg["segment_hit_rate@10"], marker="o", color="#12856f", lw=2,
+        label="segment hit-rate@10")
+ax.plot(res_seg["lambda"], res_seg["fast_rate_in_top10"], marker="s", color="#c2410c", lw=2,
+        label="fast-adoption rate@10")
+ax.set_xlabel("segment prior weight (lambda)")
+ax.set_ylabel("rate @ 10")
 ax.set_title("Segment personalisation: does it beat a global ranking?")
-ax.grid(alpha=.3); plt.tight_layout(); plt.show()
+ax.legend(); ax.grid(alpha=.3); plt.tight_layout(); plt.show()
 """))
 
 # ==================================================================== abuse
@@ -1670,8 +1689,9 @@ if m1b_cnn:
 model_rows += [
  {"model": "CatBoost fee regression", "task": "predict adoption fee (RM)", "metric": "MAE",
   "value": f"{m2['mae_rm']:.0f} RM", "baseline": f"{m2['baseline_mae_rm']:.0f} RM (predict the mean)"},
- {"model": "Segment-priorised ranking", "task": "precision@10 for fast adoption", "metric": "precision@10",
-  "value": f"{float(best['precision@10'])*100:.1f}%", "baseline": f"{global_p*100:.1f}% (global ranking)"},
+ {"model": "Global ranking (no segment prior)", "task": "share of top 10 in the donor's segment",
+  "metric": "hit-rate@10", "value": f"{global_p*100:.1f}%",
+  "baseline": f"{float(best['segment_hit_rate@10'])*100:.1f}% with a segment prior (not shipped)"},
  {"model": "LightGBM abuse model", "task": "bot vs genuine supporter", "metric": "recall @ 1% FPR",
   "value": f"{trust_metrics['recall_at_1pct_fpr']['recall']*100:.0f}%", "baseline": "hand-written rule"},
 ]
@@ -1703,8 +1723,10 @@ meta = {
            "recall_at_1pct_fpr": trust_metrics["recall_at_1pct_fpr"]["recall"],
            "top_features": imp_ab[:8]},
  "metrics": {"m1a": m1a, "m1b": m1b, "m1b_cnn": m1b_cnn, "m1c": res_5c, "m2": m2,
-             "m3": {"global_precision_at_10": global_p,
-                    "segment_precision_at_10": float(best["precision@10"]),
+             "m3": {"global_segment_hit_rate@10": global_p,
+                    "segment_hit_rate@10": float(best["segment_hit_rate@10"]),
+                    "fast_adoption_rate_in_top10_global": base_fast,
+                    "fast_adoption_rate_in_top10_segment": best_fast,
                     "lambda": float(best["lambda"])},
              "image": {"probe_auc": probe_auc, "cnn_auc": cnn_auc},
              "trust": trust_metrics},
@@ -1727,8 +1749,10 @@ summary = {
   "image_probe_auc": round(probe_auc, 4),
   "image_cnn_auc": (round(cnn_auc, 4) if cnn_auc == cnn_auc else None),
   "fee_mae_rm": m2["mae_rm"], "fee_baseline_mae_rm": m2["baseline_mae_rm"],
-  "segment_precision_at_10": round(float(best["precision@10"]), 4),
-  "global_precision_at_10": round(global_p, 4),
+  "segment_hit_rate@10": round(float(best["segment_hit_rate@10"]), 4),
+  "global_segment_hit_rate@10": round(global_p, 4),
+  "fast_adoption_rate_in_top10_global": round(base_fast, 4),
+  "fast_adoption_rate_in_top10_segment": round(best_fast, 4),
   "abuse_roc_auc": trust_metrics["roc_auc"],
   "abuse_recall_at_1pct_fpr": trust_metrics["recall_at_1pct_fpr"]["recall"],
   "abuse_rule_baseline_f1": trust_metrics["rule_baseline_f1"],
