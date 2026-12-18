@@ -23,8 +23,10 @@ def _photo_sentence(m: dict) -> str:
     cnn = m.get("image_cnn_auc")
     probe = m.get("image_probe_auc")
     if cnn:
-        return (f" A fine-tuned ResNet-18 reaches **{cnn:.3f}** ROC-AUC on photos "
-                f"alone, against **{probe:.3f}** for a frozen ImageNet backbone.")
+        out = f" A fine-tuned ResNet-18 reaches **{cnn:.3f}** ROC-AUC on photos alone."
+        if probe:
+            out += f" A frozen ImageNet backbone reaches **{probe:.3f}** on the same task."
+        return out
     if probe:
         return (f" A frozen ImageNet ResNet-50 probe reaches **{probe:.3f}** ROC-AUC "
                 f"on photos alone; end-to-end fine-tuning was not run in this execution.")
