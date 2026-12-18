@@ -12,16 +12,23 @@ PetFinder.my adoption dataset into three decisions a shelter can act on:
 And it protects the public leaderboard that makes community fundraising work,
 with an abuse model that runs entirely in the browser.
 
+The same system serves four payers: a supporter sponsoring one animal, an
+adopter sponsoring monthly, a shelter on the Shelter Pro plan (RM 39/month),
+and a brand that names a care item and a budget and lets the model pick the
+animals where that money reaches furthest.
+
 ---
 
 ## Quick links
 
 | | |
 |---|---|
-| Live demo | https://furfund.workbuddy.link (deployed link) |
+| Live demo | https://furfund-petfinder.app.workbuddy.host/?sharecode=TLXGEQJSQI |
 | Kaggle notebook (analysis + models) | https://www.kaggle.com/code/monyzliang/furfund-analysis |
+| Code | https://github.com/moyushion/furfund |
 | Kaggle writeup | *(submitted via the competition Writeup editor)* |
-| Demo video (≤3 min) | *(YouTube link added at submission)* |
+| Demo video (2:14, limit 3:00) | `demo/furfund_demo.mp4` *(YouTube link added at submission)* |
+| Media Gallery | `writeup/media/` — cover image + 10 product screenshots |
 
 ---
 
@@ -33,8 +40,10 @@ app/                     the product — static HTML/CSS/JS, no build step
   css/app.css            design tokens, light + dark themes
   js/trust.js            in-browser evaluation of the abuse model (LightGBM tree dump)
   js/data.js             artefact loading + formatting
+  js/passport.js         Pet Passport: care log, photo coach, care budget
   js/app.js              router and views (browse, pet detail, leaderboard,
-                         Shelter Pro, impact & cost, my sponsorships, checkout)
+                         Shelter Pro, brand sponsor, Pet Passport, impact &
+                         cost, my sponsorships, checkout)
   data/                  pre-computed artefacts (pets.json, meta.json,
                          leaderboard.json, trust_model.json)
   img/                   resized pet photos
@@ -52,8 +61,15 @@ scripts/
   make_notebook.py       regenerates the notebook
   run_pipeline.sh        end-to-end training pipeline
   record_demo.py         Playwright demo recorder
+  capture_gallery.py     product screenshots for the Media Gallery
+  fetch_kernel_artifacts.py  pulls the notebook's artefacts back down
+  submit_writeup.py      browser-driven Writeup submission
 writeup/
-  furfund_writeup.md     the writeup source
+  furfund_writeup.md     the writeup source (placeholders {{...}})
+  furfund_writeup.filled.md  the same, with the measured numbers
+  media/                 cover image + product screenshots
+demo/
+  furfund_demo.mp4       the 2:14 walkthrough
 ```
 
 ## Reproducing the models
@@ -105,6 +121,14 @@ out-of-fold predictions.
 - **Payments are simulated.** No card is charged and no payment API is called.
 - **The conversion funnel is assumed, not measured**, and the writeup sizes the
   plan against the pessimistic end of those intervals.
+- **Segment personalisation failed its own test and was not shipped.** A
+  segment prior cannot reorder a segment, so the effect has to be measured
+  across segments: the hit-rate moved inside the noise while the share of the
+  top 10 that was quick to adopt fell from 14.1% to 8.8%. The feature is not
+  in the shipped system, and the notebook shows the full sweep.
+- **The photo statistics do not improve the readiness score** (0.746 → 0.743).
+  The catalogue already carries most of the signal. What the photos buy is
+  actionable — they tell a shelter its listing photos are dim or soft.
 
 ## License
 
