@@ -16,10 +16,12 @@
 |---|---|---|---|
 | 1 | 线上系统 | https://furfund-petfinder.app.workbuddy.host/?sharecode=TLXGEQJSQI | ✅ 评委视角检查 23/23 通过 |
 | 2 | 公开仓库 | https://github.com/moyushion/furfund | ✅ 2416 文件，克隆后一条命令可跑 |
-| 3 | 公开 Notebook | https://www.kaggle.com/code/monyzliang/furfund-analysis | ✅ public，v14 运行中 |
-| 4 | Writeup 正文 | `writeup/furfund_writeup.filled.md` | ✅ 1491 词，14 个数字全部可追溯 |
-| 5 | 演示视频 | `demo/furfund_demo.mp4` | ✅ 2:14，H.264，字幕内嵌 |
-| 6 | Media Gallery 素材 | `writeup/media/` | ✅ cover.png + 10 张截图 |
+| 3 | 公开 Notebook | https://www.kaggle.com/code/monyzliang/furfund-analysis | ✅ public，v19 运行中 |
+| 4 | Writeup 正文 | `writeup/furfund_writeup.filled.md` | ✅ 1490 词，14 个数字全部可追溯 |
+| 5 | 演示视频 | `demo/furfund_demo.mp4` | ✅ 2:12，H.264，字幕内嵌，用的是 98% 全量照片 |
+| 6 | Media Gallery 素材 | `writeup/media/` | ✅ cover.png + 10 张截图（与线上一致） |
+| 8 | 照片覆盖 | 竞赛数据全量照片 | ✅ 884 / 900 只动物有真实照片（98%） |
+| 9 | 仓库可运行性 | `git ls-tree` + 本地起服务 | ✅ 2419 个文件零缺失，克隆后一条命令可跑 |
 | 7 | 视频上传说明 | `writeup/VIDEO_SCRIPT.md` | ✅ 含标题、描述文案 |
 
 ---
@@ -66,11 +68,11 @@ WorkBuddy 面板里开通后我就能读你的 QQ 邮箱，Kaggle 的失败通�
 
 ## 📋 提交前自查
 
-- [ ] Writeup 正文 ≤1500 词（当前 1491）
+- [ ] Writeup 正文 ≤1500 词（当前 1490）
 - [ ] Writeup 里没有 API key / 密码 / 私有凭据
 - [ ] 公开 Notebook 挂在 Project Files 下，且能从零跑通
 - [ ] Media Gallery 有封面图、产品截图、YouTube 链接
-- [ ] 视频 ≤3 分钟（当前 2:14）且公开可访问
+- [ ] 视频 ≤3 分钟（当前 2:12）且公开可访问
 - [ ] 线上系统链接能打开，且在评审期内保持在线
 - [ ] GitHub 仓库链接可访问
 
