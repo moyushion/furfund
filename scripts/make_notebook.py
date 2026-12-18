@@ -1695,11 +1695,18 @@ m_ab = lgb.LGBMClassifier(n_estimators=400, learning_rate=0.05, num_leaves=31,
 m_ab.fit(Xab, yab)
 dump = m_ab.booster_.dump_model()
 def walk(node):
+    # lightgbm 4.x dumps "left_child"/"right_child"; older builds use
+    # "left"/"right". Accept both, or the export dies with KeyError.
     if "leaf_value" in node and "split_feature" not in node:
         return {"v": float(node["leaf_value"])}
+    left = node.get("left", node.get("left_child"))
+    right = node.get("right", node.get("right_child"))
+    dl = node.get("default_left", True)
+    if isinstance(dl, str):
+        dl = dl not in ("0", "false", "False")
     return {"f": int(node["split_feature"]), "t": float(node["threshold"]),
-            "dl": bool(node.get("default_left", True)),
-            "l": walk(node["left"]), "r": walk(node["right"])}
+            "dl": bool(dl),
+            "l": walk(left), "r": walk(right)}
 trust_model = {"feature_names": FEATURE_NAMES,
                "boost_from_average": float(dump.get("boost_from_average", 0.) or 0.),
                "trees": [walk(t["tree_structure"]) for t in dump["tree_info"]]}
