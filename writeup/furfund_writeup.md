@@ -58,14 +58,14 @@ baseline and **{{ACC_LR}}%** for one-hot logistic regression — in the range
 published for this dataset. The binary model (sold within a month) reaches
 **{{AUC_READY}}** ROC-AUC.
 
-**Photos — an honest result.** A fine-tuned ResNet-18 reaches **{{AUC_IMG}}**
-ROC-AUC on photos alone. Adding the photo statistics to the metadata model did
-**not** move the readiness score ({{AUC_READY}} → {{AUC_READY_PHOTO}}): the
-catalogue already carries most of the signal, and we would rather say so than
-quote a lift that is not there. What the photos *do* buy is actionable —
-brightness, sharpness and colourfulness tell a shelter that its listing photos
-are dim or soft, which is a free lever on response, and **{{PCT_DIM}}% of
-listings have a dim photo set**.
+**Photos — an honest result.**{{PHOTO_MODEL_SENTENCE}} Adding the photo
+statistics to the metadata model did **not** move the readiness score
+({{AUC_READY}} → {{AUC_READY_PHOTO}}): the catalogue already carries most of
+the signal, and we would rather say so than quote a lift that is not there.
+What the photos *do* buy is actionable — brightness, sharpness and
+colourfulness tell a shelter that its listing photos are dim or soft, which is
+a free lever on response, and **{{PCT_DIM}}% of listings have a dim photo
+set**.
 
 **Value and priority.** A fee regression (CatBoost, MAE {{MAE_FEE}} RM against
 {{MAE_BASE}} RM for a mean-predictor) anchors the ask; a transparent care-cost
@@ -122,14 +122,18 @@ runs **in the browser**, so screening a supporter costs nothing.
 
 ## Operating cost, and what it raises
 
-| per 1,000 active users / month | |
+| platform operating cost, per 1,000 active users / month | |
 |---|---|
 | Static hosting, images, JSON | RM {{C_HOST}} |
 | Serverless API for pledges and receipts | RM {{C_API}} |
 | Database | RM {{C_DB}} |
 | **Model inference** | **RM {{C_INFER}}** |
-| Payment processing | RM {{C_PAY}} |
-| **Total** | **RM {{C_TOTAL}}** |
+| **Total platform operating cost** | **RM {{C_TOTAL}}** |
+
+Payment processing (2.9% + RM 0.50) is a transaction cost deducted from the
+money itself, not from what the platform spends: on the RM {{FUNDS}} raised
+below it comes to **RM {{C_PAY}}**. The RM {{C_TOTAL}} above is what FurFund
+itself costs to serve 1,000 active users.
 
 **Inference is free because it does not happen at runtime.** Every model output
 is computed offline and shipped as static JSON; the abuse model is evaluated in

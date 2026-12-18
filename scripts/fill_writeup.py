@@ -16,6 +16,22 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 
 
+
+def _photo_sentence(m: dict) -> str:
+    """One sentence describing the photo model -- the wording has to work
+    whether or not a photo arm actually ran in this execution."""
+    cnn = m.get("image_cnn_auc")
+    probe = m.get("image_probe_auc")
+    if cnn:
+        return (f" A fine-tuned ResNet-18 reaches **{cnn:.3f}** ROC-AUC on photos "
+                f"alone, against **{probe:.3f}** for a frozen ImageNet backbone.")
+    if probe:
+        return (f" A frozen ImageNet ResNet-50 probe reaches **{probe:.3f}** ROC-AUC "
+                f"on photos alone; end-to-end fine-tuning was not run in this execution.")
+    return (" No photo model was trained in this execution, so we make no claim "
+            "about what the images alone can predict.")
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--summary", default=str(ROOT / "artifacts" / "summary.json"))
@@ -46,7 +62,8 @@ def main():
         "ACC_LR": f"{(m.get('logreg_acc') or 0)*100:.1f}",
         "AUC_READY": f"{(m.get('readiness_auc_metadata') or 0):.3f}",
         "AUC_READY_PHOTO": f"{(m.get('readiness_auc_photo_stats') or 0):.3f}",
-        "AUC_IMG": (f"{(m.get('image_cnn_auc') or m.get('image_probe_auc')):.3f}" if (m.get('image_cnn_auc') or m.get('image_probe_auc')) else "n/a (no photo model in this run)"),
+        "AUC_IMG": (f"{(m.get('image_cnn_auc') or m.get('image_probe_auc')):.3f}" if (m.get('image_cnn_auc') or m.get('image_probe_auc')) else "n/a"),
+        "PHOTO_MODEL_SENTENCE": _photo_sentence(m),
         "MAE_FEE": f"{m.get('fee_mae_rm', 0):.2f}",
         "MAE_BASE": f"{m.get('fee_baseline_mae_rm', 0):.0f}",
         "PREC_SEG": f"{(m.get('segment_hit_rate@10') or 0)*100:.1f}",

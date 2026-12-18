@@ -58,14 +58,14 @@ baseline and **38.9%** for one-hot logistic regression — in the range
 published for this dataset. The binary model (sold within a month) reaches
 **0.746** ROC-AUC.
 
-**Photos — an honest result.** A fine-tuned ResNet-18 reaches **n/a (no photo model in this run)**
-ROC-AUC on photos alone. Adding the photo statistics to the metadata model did
-**not** move the readiness score (0.746 → 0.743): the
-catalogue already carries most of the signal, and we would rather say so than
-quote a lift that is not there. What the photos *do* buy is actionable —
-brightness, sharpness and colourfulness tell a shelter that its listing photos
-are dim or soft, which is a free lever on response, and **3% of
-listings have a dim photo set**.
+**Photos — an honest result.** No photo model was trained in this execution, so we make no claim about what the images alone can predict. Adding the photo
+statistics to the metadata model did **not** move the readiness score
+(0.746 → 0.743): the catalogue already carries most of
+the signal, and we would rather say so than quote a lift that is not there.
+What the photos *do* buy is actionable — brightness, sharpness and
+colourfulness tell a shelter that its listing photos are dim or soft, which is
+a free lever on response, and **3% of listings have a dim photo
+set**.
 
 **Value and priority.** A fee regression (CatBoost, MAE 0.53 RM against
 36 RM for a mean-predictor) anchors the ask; a transparent care-cost
@@ -122,14 +122,18 @@ runs **in the browser**, so screening a supporter costs nothing.
 
 ## Operating cost, and what it raises
 
-| per 1,000 active users / month | |
+| platform operating cost, per 1,000 active users / month | |
 |---|---|
 | Static hosting, images, JSON | RM 0.00 |
 | Serverless API for pledges and receipts | RM 0.50 |
 | Database | RM 1.20 |
 | **Model inference** | **RM 0.00** |
-| Payment processing | RM 72.75 |
-| **Total** | **RM 1.70** |
+| **Total platform operating cost** | **RM 1.70** |
+
+Payment processing (2.9% + RM 0.50) is a transaction cost deducted from the
+money itself, not from what the platform spends: on the RM 1673 raised
+below it comes to **RM 72.75**. The RM 1.70 above is what FurFund
+itself costs to serve 1,000 active users.
 
 **Inference is free because it does not happen at runtime.** Every model output
 is computed offline and shipped as static JSON; the abuse model is evaluated in

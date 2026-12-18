@@ -47,7 +47,19 @@ def launch(pw, headless=False):
 
 def login(ctx):
     page = ctx.pages[0] if ctx.pages else ctx.new_page()
-    page.goto(PROJECTS, wait_until="domcontentloaded")
+    page.set_default_timeout(90000)
+    page.goto(PROJECTS, wait_until="commit", timeout=90000)
+    page.wait_for_timeout(6000)
+    # dismiss the cookie banner if it is showing
+    for label in ("OK, Got it", "Accept all", "I agree"):
+        try:
+            b = page.get_by_text(label, exact=False).first
+            if b.count() and b.is_visible():
+                b.click(timeout=3000)
+                page.wait_for_timeout(1200)
+                break
+        except Exception:
+            pass
     log("\n>>> 浏览器已打开 Kaggle Writeup 页面。请在窗口里完成登录（必要时输入验证码）。")
     log(">>> 登录后回到这里按 Enter 继续。\n")
     try:
