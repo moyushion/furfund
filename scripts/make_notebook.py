@@ -725,11 +725,33 @@ if backbone is not None:
     # the embedding matrix must match the image frame exactly -- the frame
     # only holds the animals that actually have a photo
     emb = np.zeros((len(df_img), 2048), dtype=np.float32)
+
+    class EmbDS(torch.utils.data.Dataset):
+        # Sending one image at a time to the GPU makes 14,652 round trips, and
+        # each one is latency-bound rather than compute-bound. A DataLoader
+        # with workers turns this into a few minutes.
+        def __init__(self, pets, files, tf):
+            self.pets, self.files, self.tf = pets, files, tf
+        def __len__(self): return len(self.pets)
+        def __getitem__(self, i):
+            im = Image.open(self.files[self.pets[i]][0]).convert("RGB")
+            return self.tf(im)
+
+    emb_dl = torch.utils.data.DataLoader(
+        EmbDS(df_img["PetID"].values, files, tf_eval),
+        batch_size=64, shuffle=False, num_workers=12, pin_memory=True)
+
+    off = 0
     with torch.no_grad():
-        for i, pid in enumerate(df_img["PetID"]):
-            im = tf_eval(Image.open(files[pid][0]).convert("RGB")).unsqueeze(0).to(device)
-            emb[i] = backbone(im).squeeze(0).cpu().numpy()
-            if (i+1) % 3000 == 0: print("  embedding", i+1, "/", len(df_img))
+        for xb in emb_dl:
+            xb = xb.to(device, non_blocking=True)
+            with torch.amp.autocast("cuda", dtype=torch.bfloat16):
+                feat = backbone(xb)
+            n = feat.shape[0]
+            emb[off:off+n] = feat.float().cpu().numpy()
+            off += n
+            if off % 3200 < 64: print("  embedding", off, "/", len(df_img))
+    assert off == len(df_img), f"embedded {off} of {len(df_img)}"
 
     oof_probe = np.zeros(len(y_f))
     for tr, te in skf.split(emb, y_f):
