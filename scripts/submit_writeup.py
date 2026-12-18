@@ -1,32 +1,36 @@
-"""Create and submit the FurFund Kaggle Writeup through a real browser session.
+"""Submit the FurFund Kaggle Writeup through a real browser session.
 
-Kaggle's Writeup write endpoints only accept a browser session (the API key
-returns 401), so this script
+Kaggle's hackathon write endpoints only accept a browser session (an API key
+returns 401), and the account must have joined the hackathon before a
+Writeup can be created at all -- `ListHackathonWriteUps` answers 403 until
+the rules are accepted.
 
-  1. opens a real Edge window on the competition's Writeup page and waits for
-     the human to log in (the window is visible on their desktop),
-  2. captures the exact JSON the Kaggle app sends when it creates a Writeup,
-  3. creates the Writeup and writes the real content through the same
-     endpoint, using the page's own cookies and XSRF token,
-  4. saves the session so later steps do not need a second login.
+So this script drives a real Edge window:
+
+  1. opens the competition's Writeup page and waits for the human to log in
+     (a captcha may appear -- the window is visible on their desktop),
+  2. joins the hackathon if the account has not joined yet (accepting the
+     rules in whatever dialog appears),
+  3. opens the "New Writeup" editor and fills the title, subtitle and body,
+  4. prints what the editor looks like so the remaining steps (attaching the
+     notebook, uploading the Media Gallery, pressing Submit) can be verified
+     by eye.
 
 Usage:
-    python scripts/submit_writeup.py --login          # step 1 only
-    python scripts/submit_writeup.py --write          # steps 2-4
-    python scripts/submit_writeup.py --login --write   # both
+    python scripts/submit_writeup.py
 """
 from __future__ import annotations
 
 import argparse
 import json
-import sys
 import time
 from pathlib import Path
 
 COMP = "petfinder-ai-fur-good"
-PROJECTS = f"https://www.kaggle.com/competitions/{COMP}/projects"
-PROFILE = Path(__file__).resolve().parents[1] / ".workbuddy" / "kaggle_browser_profile"
-CAPTURE = Path(__file__).resolve().parents[1] / ".workbuddy" / "writeup_capture.json"
+WRITEUPS = f"https://www.kaggle.com/competitions/{COMP}/writeups"
+ROOT = Path(__file__).resolve().parents[1]
+PROFILE = ROOT / ".workbuddy" / "kaggle_browser_profile"
+SHOTS = ROOT / "shots"
 
 
 def log(*a):
@@ -35,21 +39,33 @@ def log(*a):
 
 def launch(pw, headless=False):
     PROFILE.mkdir(parents=True, exist_ok=True)
-    ctx = pw.chromium.launch_persistent_context(
+    return pw.chromium.launch_persistent_context(
         user_data_dir=str(PROFILE),
         channel="msedge",
         headless=headless,
-        viewport={"width": 1440, "height": 900},
+        viewport={"width": 1440, "height": 1000},
         args=["--disable-blink-features=AutomationControlled"],
     )
-    return ctx
+
+
+def dismiss_banner(page):
+    for label in ("OK, Got it", "Accept all", "I agree", "Accept All Cookies"):
+        try:
+            b = page.get_by_text(label, exact=False).first
+            if b.count() and b.is_visible():
+                b.click(timeout=3000)
+                page.wait_for_timeout(1200)
+                log(f"  dismissed banner: {label}")
+                return
+        except Exception:
+            pass
 
 
 def wait_for_login(page):
     """Poll until the page shows a signed-in user, so no Enter key is needed."""
     log("\n>>> 浏览器已打开 Kaggle Writeup 页面。请在窗口里完成登录（必要时输入验证码）。")
     log(">>> 我会自动检测登录状态，无需回车。\n")
-    deadline = time.time() + 900          # 15 minutes
+    deadline = time.time() + 900
     while time.time() < deadline:
         try:
             state = page.evaluate(
@@ -73,211 +89,188 @@ def wait_for_login(page):
     return False
 
 
-def login(ctx):
-    page = ctx.pages[0] if ctx.pages else ctx.new_page()
-    page.set_default_timeout(90000)
-    page.goto(PROJECTS, wait_until="commit", timeout=90000)
-    page.wait_for_timeout(6000)
-    # dismiss the cookie banner if it is showing
-    for label in ("OK, Got it", "Accept all", "I agree"):
+def join_hackathon(page) -> bool:
+    """Accept the competition rules so a Writeup can be created."""
+    log("\n>>> checking whether the account has joined the hackathon ...")
+    try:
+        btn = page.get_by_text("Join Hackathon", exact=False).first
+        if btn.count() and btn.is_visible():
+            log("  not joined yet -> clicking 'Join Hackathon'")
+            btn.click(timeout=6000)
+            page.wait_for_timeout(3500)
+            # the rules dialog usually has checkboxes and an accept button
+            for label in ("I agree", "Accept", "Agree", "Join", "Accept Rules", "Submit"):
+                try:
+                    el = page.get_by_text(label, exact=False).first
+                    if el.count() and el.is_visible():
+                        el.click(timeout=4000)
+                        log(f"  clicked '{label}'")
+                        page.wait_for_timeout(3000)
+                        break
+                except Exception:
+                    pass
+            page.wait_for_timeout(2500)
+            return True
+        log("  already joined.")
+    except Exception as e:
+        log(f"  join step skipped: {type(e).__name__}: {e}")
+    return False
+
+
+def describe_editor(page):
+    """Report the editor's form controls so the filling logic can adapt."""
+    return page.evaluate(
+        """() => {
+        const out = {inputs: [], textareas: [], editables: [], buttons: []};
+        document.querySelectorAll('input:not([type=hidden])').forEach(el => {
+            out.inputs.push({
+                id: el.id || '', name: el.name || '',
+                type: el.type || '', placeholder: el.placeholder || '',
+                visible: el.offsetParent !== null,
+            });
+        });
+        document.querySelectorAll('textarea').forEach(el => {
+            out.textareas.push({
+                id: el.id || '', name: el.name || '',
+                placeholder: el.placeholder || '', visible: el.offsetParent !== null,
+            });
+        });
+        document.querySelectorAll('[contenteditable=true], .ProseMirror, .monaco-editor, .CodeMirror')
+            .forEach(el => {
+                out.editables.push({
+                    tag: el.tagName, cls: (el.className || '').toString().slice(0, 60),
+                    id: el.id || '', visible: el.offsetParent !== null,
+                });
+            });
+        document.querySelectorAll('button, a.btn, [role=button]').forEach(el => {
+            const t = (el.textContent || '').trim();
+            if (t && t.length < 40 && el.offsetParent !== null) out.buttons.push(t);
+        });
+        out.buttons = out.buttons.slice(0, 60);
+        return out;
+    }"""
+    )
+
+
+def fill_field(page, selectors, value):
+    """Try each selector until one accepts the value."""
+    for sel in selectors:
         try:
-            b = page.get_by_text(label, exact=False).first
-            if b.count() and b.is_visible():
-                b.click(timeout=3000)
-                page.wait_for_timeout(1200)
-                break
+            el = page.locator(sel).first
+            if not el.count():
+                continue
+            if not el.is_visible():
+                continue
+            el.click(timeout=4000)
+            el.fill(value, timeout=8000)
+            return sel
         except Exception:
-            pass
-    if not wait_for_login(page):
-        raise SystemExit("login timed out")
-    cookies = ctx.cookies()
-    names = sorted(c["name"] for c in cookies)
-    log("session cookies:", [n for n in names if "session" in n.lower() or "xsrf" in n.lower()])
-    return page
-
-
-def capture_writeup_requests(page):
-    """Record every request the app makes to a WriteUp endpoint."""
-    seen = []
-
-    def on_request(req):
-        if "WriteUp" in req.url and req.method == "POST":
-            body = None
-            try:
-                body = req.post_data
-            except Exception:
-                pass
-            seen.append({"url": req.url, "body": body})
-            log("  [captured]", req.url.split("/api/i/")[-1], "body:", (body or "")[:400])
-
-    page.on("request", on_request)
-    return seen
-
-
-def probe_api(page):
-    """Ask the page what the writeup endpoints expect, and list existing ones."""
-    return page.evaluate(
-        """async (comp) => {
-        const out = {};
-        const paths = [
-          ["list", "competitions.HackathonService/ListHackathonWriteUps"],
-          ["checklist", "competitions.HackathonService/GetHackathonWriteupChecklist"],
-          ["ruleset", "competitions.HackathonService/GetHackathonSubmissionRuleSet"],
-          ["tracks", "competitions.HackathonService/ListHackathonTracks"],
-        ];
-        for (const [k, p] of paths) {
-          try {
-            const res = await fetch('/api/i/' + p, {
-              method: 'POST',
-              headers: {'Content-Type': 'application/json'},
-              body: JSON.stringify({competitionName: comp}),
-            });
-            out[k] = {status: res.status, body: (await res.text()).slice(0, 1500)};
-          } catch (e) {
-            out[k] = {error: String(e)};
-          }
-        }
-        return out;
-    }""",
-        COMP,
-    )
-
-
-def find_forum_id(page):
-    """Find the forum id that hosts this competition's writeups."""
-    return page.evaluate(
-        """async (comp) => {
-        const tries = [
-          ["discussions.DiscussionsService/GetForum", {competitionName: comp}],
-          ["discussions.DiscussionsService/GetSiteForums", {}],
-          ["competitions.HackathonService/ListHackathonWriteUps", {competitionName: comp}],
-        ];
-        for (const [p, body] of tries) {
-          try {
-            const res = await fetch('/api/i/' + p, {
-              method: 'POST',
-              headers: {'Content-Type': 'application/json'},
-              body: JSON.stringify(body),
-            });
-            if (res.ok) {
-              const t = await res.text();
-              const m = t.match(/"forumId":\\s*(\\d+)/);
-              if (m) return {forumId: Number(m[1]), from: p};
-            }
-          } catch (e) { /* try the next one */ }
-        }
-        return {forumId: null};
-    }""",
-        COMP,
-    )
-
-
-def create_writeup(page, title, body, forum_id):
-    """Create the Writeup and write its body, using the page's own session."""
-    return page.evaluate(
-        """async ({title, body, forumId}) => {
-        const out = {};
-        const post = async (path, payload) => {
-          const res = await fetch('/api/i/' + path, {
-            method: 'POST',
-            headers: {'Content-Type': 'application/json'},
-            body: JSON.stringify(payload),
-          });
-          return {status: res.status, body: (await res.text()).slice(0, 2000)};
-        };
-
-        // 1) the topic is the Writeup shell
-        const topicPayload = {forumId: forumId, title: title, message: body};
-        out.createForumTopic = await post('discussions.DiscussionsService/CreateForumTopic', topicPayload);
-        if (out.createForumTopic.status !== 200) {
-            out.createTopic = await post('discussions.DiscussionsService/CreateTopic', topicPayload);
-        }
-
-        // 2) if a topic id came back, publish the body as its message
-        let tid = null;
-        const raw = (out.createForumTopic && out.createForumTopic.body)
-                 || (out.createTopic && out.createTopic.body) || "";
-        const m = raw.match(/"(?:forumTopicId|topicId|id)":\\s*"?(\\d+)"?/);
-        if (m) tid = m[1];
-        if (tid) {
-            out.createMessage = await post('discussions.DiscussionsService/CreateKernelMessage', {
-                forumTopicId: tid,
-                content: body,
-            });
-        }
-        return out;
-    }""",
-        {"title": title, "body": body, "forumId": forum_id},
-    )
+            continue
+    return None
 
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--login", action="store_true")
-    ap.add_argument("--write", action="store_true")
     ap.add_argument("--title", default="FurFund — every rescue animal needs an advocate")
     ap.add_argument("--subtitle", default="An AI fundraising system for PetFinder.my")
     ap.add_argument("--body-file", default="writeup/furfund_writeup.filled.md")
-    ap.add_argument("--probe-only", action="store_true")
+    ap.add_argument("--fill-only", action="store_true")
+    ap.add_argument("--headless", action="store_true")
     args = ap.parse_args()
-    if not args.login and not args.write:
-        args.login = args.write = True
-
-    from playwright.sync_api import sync_playwright
 
     body = ""
-    bf = Path(args.body_file)
+    bf = ROOT / args.body_file
     if bf.exists():
         body = bf.read_text(encoding="utf-8")
         log(f"writeup body: {len(body.split())} words from {bf}")
+    else:
+        log(f"!! body file not found: {bf}")
 
+    from playwright.sync_api import sync_playwright
+
+    SHOTS.mkdir(exist_ok=True)
     with sync_playwright() as pw:
-        ctx = launch(pw, headless=False)
-        page = login(ctx)
-        captured = capture_writeup_requests(page)
+        ctx = launch(pw, headless=args.headless)
+        page = ctx.pages[0] if ctx.pages else ctx.new_page()
+        page.set_default_timeout(90000)
 
-        log("\n>>> probing the writeup endpoints ...")
-        info = probe_api(page)
-        for k, v in info.items():
-            log(f"  {k}: status={v.get('status')} {str(v.get('body') or v.get('error'))[:300]}")
+        log(f">>> opening {WRITEUPS}")
+        page.goto(WRITEUPS, wait_until="commit", timeout=90000)
+        page.wait_for_timeout(7000)
+        dismiss_banner(page)
 
-        if args.probe_only:
+        if not wait_for_login(page):
+            ctx.close()
+            return 2
+
+        page.wait_for_timeout(3000)
+        join_hackathon(page)
+        page.reload(wait_until="domcontentloaded")
+        page.wait_for_timeout(4000)
+
+        # open the editor
+        log("\n>>> opening the Writeup editor ...")
+        opened = False
+        for label in ("New Writeup", "Create Writeup", "Start a writeup"):
+            try:
+                el = page.get_by_text(label, exact=False).first
+                if el.count() and el.is_visible():
+                    el.click(timeout=6000)
+                    log(f"  clicked '{label}'")
+                    opened = True
+                    break
+            except Exception as e:
+                log(f"  '{label}' -> {type(e).__name__}")
+        page.wait_for_timeout(6000)
+        if not opened:
+            log("  !! could not find the 'New Writeup' button -- the page may still "
+                "be asking to join the hackathon. Screenshot saved.")
+            page.screenshot(path=str(SHOTS / "writeup_no_editor.png"))
+            ctx.close()
+            return 3
+
+        info = describe_editor(page)
+        print("\n--- editor controls ---")
+        print(json.dumps(info, indent=1, ensure_ascii=False)[:3000])
+        print("------------------------\n")
+
+        # title / subtitle
+        t_sel = fill_field(page, [
+            "input[placeholder*='itle' i]", "input[name*='title' i]",
+            "input#title", ".writeup-title input", "form input[type=text]",
+        ], args.title)
+        log(f"  title filled via {t_sel}" if t_sel else "  !! title field not found")
+
+        s_sel = fill_field(page, [
+            "input[placeholder*='ubtitle' i]", "input[name*='subtitle' i]",
+            "input#subtitle", ".writeup-subtitle input",
+        ], args.subtitle)
+        log(f"  subtitle filled via {s_sel}" if s_sel else "  !! subtitle field not found")
+
+        # body: a rich-text editor, a markdown textarea, or a plain textarea
+        b_sel = fill_field(page, [
+            "textarea[name*='ontent' i]", "textarea#content", "textarea",
+            "[contenteditable=true]",
+        ], body)
+        log(f"  body filled via {b_sel}" if b_sel else "  !! body field not found")
+
+        page.wait_for_timeout(2500)
+        page.screenshot(path=str(SHOTS / "writeup_filled.png"), full_page=False)
+        log("\n>>> screenshot: shots/writeup_filled.png")
+
+        if args.fill_only:
             ctx.close()
             return 0
 
-        log("\n>>> locating the competition forum ...")
-        fr = find_forum_id(page)
-        log(f"  forumId={fr.get('forumId')} (via {fr.get('from')})")
-
-        if fr.get("forumId") is not None:
-            log("\n>>> creating the Writeup ...")
-            res = create_writeup(page, args.title, body, fr["forumId"])
-            log(json.dumps(res, ensure_ascii=False, indent=1)[:3000])
-            CAPTURE.parent.mkdir(parents=True, exist_ok=True)
-            CAPTURE.write_text(json.dumps(res, ensure_ascii=False, indent=2), encoding="utf-8")
-            page.wait_for_timeout(4000)
-            (ROOT / "shots").mkdir(exist_ok=True)
-            page.screenshot(path=str(ROOT / "shots" / "writeup_result.png"))
-            log("\n>>> screenshot: shots/writeup_result.png")
-        else:
-            log("  !! could not resolve the forum id automatically.")
-            log("  !! Title and body printed below -- paste them by hand.")
-            log("\n---- TITLE ----\n" + args.title + "\n---- SUBTITLE ----\n" + args.subtitle)
-            log("\n---- BODY ----\n" + body)
-
-        if captured:
-            CAPTURE.parent.mkdir(parents=True, exist_ok=True)
-            CAPTURE.write_text(json.dumps(captured, ensure_ascii=False, indent=2), encoding="utf-8")
-            log(f"\ncaptured {len(captured)} writeup requests -> {CAPTURE}")
-
-        log("\n>>> session ready. Browser stays open; press Ctrl+C to end.")
-        try:
-            while True:
-                time.sleep(5)
-        except KeyboardInterrupt:
-            pass
+        log("\n>>> 剩余步骤请在浏览器窗口里完成：")
+        log("  1) 在 Project Files 里挂载公开 Notebook：monyzliang/furfund-analysis")
+        log("  2) 在 Media Gallery 里上传封面图 writeup/media/cover.png 与截图")
+        log("  3) 确认标题/正文无误后点 Submit")
+        log("\n>>> 浏览器保持打开 3 分钟。")
+        time.sleep(180)
         ctx.close()
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())
