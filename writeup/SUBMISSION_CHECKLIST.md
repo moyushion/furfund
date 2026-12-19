@@ -8,6 +8,18 @@
 - Writeup 和挂载的 Notebook 在截止后自动公开
 - **不要在 Writeup 里放任何 API key、密码或私有凭据**
 
+### 平台自己的规则集（从 `GetHackathonSubmissionRuleSet` 拉的，比官网文档准）
+
+competition id **179593** · 距截止 6,237,091 秒（≈72 天）
+
+| 字段 | 要求 | 我们的状态 |
+|---|---|---|
+| `coverImages` | **正好 1 张**（min 1 / max 1） | `writeup/media/cover.png` ✅ 1 张 |
+| `videos` | **至少 1 个** | `demo/furfund_demo.mp4` 2:14 ⏳ 待传 YouTube |
+| `bodyWords` | 正文 ≥ 30 词 | 1446 词 ✅ |
+| `legacyRequireLinks` | 需要正文里的外链 | 线上系统 / Notebook / GitHub 三个链接都在正文 ✅ |
+| `images` / `notebooks` / `datasets` / `models` | 无数量下限 | 10 张截图 + 公开 Notebook，按需挂 |
+
 ---
 
 ## ✅ 已经准备好的（不用你做）
