@@ -233,6 +233,8 @@ def main():
     ap.add_argument("--headless", action="store_true")
     ap.add_argument("--wait-seconds", type=int, default=900,
                     help="how long to wait for the Kaggle login")
+    ap.add_argument("--hold-seconds", type=int, default=1800,
+                    help="how long to keep the browser open after filling")
     args = ap.parse_args()
 
     body = ""
@@ -350,8 +352,8 @@ def main():
         log("  1) 在 Project Files 里挂载公开 Notebook：monyzliang/furfund-analysis")
         log("  2) 在 Media Gallery 里上传封面图 writeup/media/cover.png 与截图")
         log("  3) 确认标题/正文无误后点 Submit")
-        log("\n>>> 浏览器保持打开 3 分钟。")
-        time.sleep(180)
+        log(f"\n>>> 浏览器保持打开 {args.hold_seconds // 60} 分钟。")
+        time.sleep(args.hold_seconds)
         ctx.close()
     return 0
 
