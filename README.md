@@ -27,7 +27,7 @@ animals where that money reaches furthest.
 | Kaggle notebook (analysis + models) | https://www.kaggle.com/code/monyzliang/furfund-analysis |
 | Code | https://github.com/moyushion/furfund |
 | Kaggle writeup | *(submitted via the competition Writeup editor)* |
-| Demo video (2:14, limit 3:00) | `demo/furfund_demo.mp4` *(YouTube link added at submission)* |
+| Demo video (2:14, limit 3:00) | https://youtu.be/wa6Jo3B_l5U *(local copy: `demo/furfund_demo.mp4`)* |
 | Media Gallery | `writeup/media/` — cover image + 10 product screenshots |
 
 ---

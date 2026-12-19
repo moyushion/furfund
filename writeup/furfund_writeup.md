@@ -18,8 +18,8 @@ by `scripts/fill_writeup.py`.
 Live demo: {{APP_URL}} · Notebook: {{NOTEBOOK_URL}} · Code: {{GITHUB_URL}}
 
 **Attachments.** Media Gallery: cover image, ten screenshots and a
-{{VIDEO_MINUTES}} video. Public Notebook attached under *Project Files*.
-The demo stays online through judging.
+{{VIDEO_MINUTES}} video at {{VIDEO_URL}}. Public Notebook attached under
+*Project Files*. The demo stays online through judging.
 
 ## The system
 

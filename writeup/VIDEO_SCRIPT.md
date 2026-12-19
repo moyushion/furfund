@@ -72,6 +72,7 @@ Notebook:  https://www.kaggle.com/code/monyzliang/furfund-analysis
 Code:      https://github.com/moyushion/furfund
 ```
 
-5. Paste the YouTube link into the Writeup's Media Gallery and, if you like,
-into the writeup body — Kaggle transcribes the video, so the transcript becomes
-part of the writeup's searchable content.
+5. Uploaded video: **https://youtu.be/wa6Jo3B_l5U** (Public, title "furfund demo").
+   Paste it into the Writeup's Media Gallery; it is already in the writeup body
+   under *Attachments* — Kaggle transcribes the video, so the transcript becomes
+   part of the writeup's searchable content.
